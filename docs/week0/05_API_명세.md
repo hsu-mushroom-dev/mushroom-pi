@@ -169,7 +169,7 @@ curl -X POST http://mushroom-pi:5001/api/settings \
 
 ## 웹용 추가 API (Sprint 1~4, 형식 확정)
 
-웹 앱([mushroom-web](https://github.com/hsu-mushroom-dev/mushroom-web))과 백엔드가 이 형식을 기준으로 개발합니다. **바꿀 때는 이 문서를 먼저 고치고** 양쪽에 알립니다. 기존 API는 그대로 두고, `/api/status`에는 필드만 추가합니다(기존 앱 호환).
+웹 앱(이 리포의 `web/`)과 백엔드가 이 형식을 기준으로 개발합니다. **바꿀 때는 이 문서를 먼저 고치고** 양쪽에 알립니다. 기존 API는 그대로 두고, `/api/status`에는 필드만 추가합니다(기존 앱 호환).
 
 ### 공통 원칙
 
