@@ -37,6 +37,7 @@ export function Live() {
 			<div className={s.timeline}>
 				{photos.map((item) => (
 					<button
+						type="button"
 						key={item.t}
 						onClick={() => {
 							setPhoto(item);
@@ -51,7 +52,7 @@ export function Live() {
 			</div>
 			{isFetchingNextPage && "사진 불러오는 중…"}
 			{q.error && (
-				<button onClick={() => q.refetch()}>
+				<button type="button" onClick={() => q.refetch()}>
 					{q.error.message} · 다시 시도
 				</button>
 			)}
@@ -64,7 +65,9 @@ export function Live() {
 						</p>
 					</>
 				)}
-				<button onClick={() => dialog.current?.close()}>닫기</button>
+				<button type="button" onClick={() => dialog.current?.close()}>
+					닫기
+				</button>
 			</dialog>
 		</div>
 	);

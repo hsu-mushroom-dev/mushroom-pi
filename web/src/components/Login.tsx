@@ -35,6 +35,7 @@ export function Login({
 		<>
 			<p>로그아웃하면 관람자로 전환돼요.</p>
 			<button
+				type="button"
 				className={s.primary}
 				onClick={() => {
 					auth.logout();
@@ -43,7 +44,9 @@ export function Login({
 			>
 				로그아웃
 			</button>
-			<button onClick={close}>취소</button>
+			<button type="button" onClick={close}>
+				취소
+			</button>
 		</>
 	) : (
 		<form onSubmit={submit} className={s.stack}>

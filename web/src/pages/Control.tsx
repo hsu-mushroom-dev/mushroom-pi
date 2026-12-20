@@ -69,13 +69,18 @@ export function Control({ compact = false }: { compact?: boolean }) {
 			<div className={s.top}>
 				<b>{compact ? "장치 조작" : "운영 모드"}</b>
 				{compact && !auth.admin ? (
-					<button className={ui.primary} onClick={() => open("login")}>
+					<button
+						type="button"
+						className={ui.primary}
+						onClick={() => open("login")}
+					>
 						조작하려면 관리자 로그인
 					</button>
 				) : (
 					<div className={s.modes}>
 						{(["auto", "manual"] as const).map((m, i) => (
 							<button
+								type="button"
 								key={m}
 								aria-pressed={status.mode === m}
 								disabled={offline || control.isPending}
@@ -95,7 +100,11 @@ export function Control({ compact = false }: { compact?: boolean }) {
 			{!auth.admin && !compact ? (
 				<div className={s.access}>
 					<p>조작하려면 관리자 로그인이 필요해요</p>
-					<button className={ui.primary} onClick={() => open("login")}>
+					<button
+						type="button"
+						className={ui.primary}
+						onClick={() => open("login")}
+					>
 						로그인
 					</button>
 				</div>

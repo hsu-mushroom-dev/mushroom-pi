@@ -35,7 +35,7 @@ export function VideoPlayer({ preview = false }: { preview?: boolean }) {
 			{stream.state === "lost" ? (
 				<div className={s.lost}>
 					<b>영상 연결이 끊겼어요</b>
-					<button className={s.primary} onClick={stream.retry}>
+					<button type="button" className={s.primary} onClick={stream.retry}>
 						다시 연결
 					</button>
 				</div>

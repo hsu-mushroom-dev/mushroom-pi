@@ -26,10 +26,11 @@ export function StatusCard() {
 					: "재배 환경을 확인하세요"));
 	return (
 		<section className={s.environment}>
-			<button onClick={() => open("targets")}>
+			<button type="button" onClick={() => open("targets")}>
 				<span className={s.chip}>AI　{status.growth_stage}</span>
 			</button>
 			<button
+				type="button"
 				className={s.summary}
 				onClick={() => open("alerts")}
 				aria-label="종합 상태와 경고 이력"
@@ -51,7 +52,11 @@ export function ForecastCard() {
 	const { data, error } = useForecast(),
 		{ open } = useFarm();
 	return (
-		<button className={s.forecast} onClick={() => open("forecast")}>
+		<button
+			type="button"
+			className={s.forecast}
+			onClick={() => open("forecast")}
+		>
 			<Calendar size={24} strokeWidth={1.8} />
 			{data?.available ? (
 				<>

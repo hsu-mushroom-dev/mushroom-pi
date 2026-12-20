@@ -1,3 +1,6 @@
+import { useInstall } from "./hooks/useInstall";
+import { useRegisterSW } from "virtual:pwa-register/react";
+import { mock } from "./api/client";
 import { Control, ControlToast } from "./pages/Control";
 import { Login } from "./components/Login";
 import { useEffect, useState, useRef } from "react";
@@ -35,7 +38,23 @@ const nav = [
 	["/history", "기록", "history"],
 	["/control", "조작", "control"],
 ];
+function Updates() {
+	const {
+		needRefresh: [ready],
+		updateServiceWorker,
+	} = useRegisterSW();
+	return ready ? (
+		<button
+			type="button"
+			className={s.primary}
+			onClick={() => updateServiceWorker(true)}
+		>
+			새 버전이 있어요 · 새로고침
+		</button>
+	) : null;
+}
 function Overlay({
+	pwa,
 	sheet,
 	close,
 	show,
@@ -43,6 +62,7 @@ function Overlay({
 	easy,
 	admin,
 }: {
+	pwa: ReturnType<typeof useInstall>;
 	sheet: NonNullable<Sheet>;
 	close: () => void;
 	show: (v: Sheet) => void;
@@ -66,7 +86,7 @@ function Overlay({
 			className={sheet === "menu" ? s.menu : s.sheet}
 			onCancel={close}
 			aria-labelledby="dialog-title"
-			onClick={(e) => {
+			onPointerDown={(e) => {
 				if (e.target === e.currentTarget) close();
 			}}
 		>
@@ -86,13 +106,18 @@ function Overlay({
 							}[sheet]
 						}
 					</h2>
-					<button aria-label="닫기" onClick={close}>
+					<button type="button" aria-label="닫기" onClick={close}>
 						×
 					</button>
 				</div>
 				{sheet === "menu" && (
 					<>
-						<button className={s.menuItem} onClick={toggle}>
+						<button
+							type="button"
+							aria-pressed={easy}
+							className={s.menuItem}
+							onClick={toggle}
+						>
 							<b>가</b>
 							<span>
 								손쉬운 사용
@@ -102,11 +127,49 @@ function Overlay({
 							</span>
 							<span className={s.switch} data-on={easy} />
 						</button>
+						{!pwa.hidden &&
+							(pwa.ios ? (
+								<button
+									type="button"
+									className={s.primary}
+									onClick={() => show("install")}
+								>
+									아이폰에서 설치하는 방법
+								</button>
+							) : (
+								<>
+									<button
+										type="button"
+										className={s.primary}
+										disabled={!pwa.ready}
+										onClick={() => pwa.install()}
+									>
+										앱 설치하기
+									</button>
+									{!pwa.ready && (
+										<small>
+											설치 버튼이 비활성화되면 브라우저 메뉴에서 홈 화면에
+											추가를 확인하세요.
+										</small>
+									)}
+								</>
+							))}
 						<button
+							type="button"
 							className={s.secondary}
 							onClick={() => show(admin ? "logout" : "login")}
 						>
 							관리자 {admin ? "로그아웃" : "로그인"}
+						</button>
+					</>
+				)}
+				{sheet === "install" && (
+					<>
+						<p>1. 사파리에서 이 페이지를 열고 공유 버튼을 눌러요.</p>
+						<p>2. 아래로 내려 ‘홈 화면에 추가’를 선택해요.</p>
+						<p>3. 오른쪽 위 ‘추가’를 누르면 설치돼요.</p>
+						<button type="button" className={s.primary} onClick={close}>
+							확인
 						</button>
 					</>
 				)}
@@ -179,13 +242,17 @@ function Overlay({
 				{sheet === "access" && (
 					<>
 						<p>조작하려면 관리자 로그인이 필요해요</p>
-						<button className={s.primary} onClick={() => show("login")}>
+						<button
+							type="button"
+							className={s.primary}
+							onClick={() => show("login")}
+						>
 							로그인
 						</button>
 					</>
 				)}
 				{["targets", "alerts", "forecast"].includes(sheet) && (
-					<button className={s.primary} onClick={close}>
+					<button type="button" className={s.primary} onClick={close}>
 						확인
 					</button>
 				)}
@@ -195,6 +262,7 @@ function Overlay({
 }
 
 export default function App() {
+	const pwa = useInstall();
 	const location = useLocation(),
 		navigate = useNavigate();
 	const [at, setAt] = useState(now),
@@ -256,14 +324,32 @@ export default function App() {
 						{status ? " · 마지막 갱신 " + time(status.timestamp) : ""}
 					</div>
 				)}
+				{!mock && <Updates />}
+				{pwa.banner && path === "/" && (
+					<div className={s.between}>
+						<button type="button" onClick={() => open("install")}>
+							아이폰 홈 화면에 추가
+						</button>
+						<button
+							type="button"
+							aria-label="설치 안내 닫기"
+							onClick={pwa.dismiss}
+						>
+							×
+						</button>
+					</div>
+				)}
 				<header className={s.header}>
 					<h1>{title}</h1>
 					{simple ? (
-						<button className={s.secondary} onClick={toggleEasy}>
+						<button type="button" className={s.secondary} onClick={toggleEasy}>
 							← 기본 화면으로
 						</button>
 					) : path === "/control" ? (
-						<button onClick={() => open(auth.admin ? "logout" : "login")}>
+						<button
+							type="button"
+							onClick={() => open(auth.admin ? "logout" : "login")}
+						>
 							{auth.admin ? "로그아웃" : "관람자"}
 						</button>
 					) : path === "/history" ? (
@@ -278,6 +364,7 @@ export default function App() {
 					)}
 					{wide && (
 						<button
+							type="button"
 							className={s.secondary}
 							onClick={() => open(auth.admin ? "logout" : "login")}
 						>
@@ -285,6 +372,7 @@ export default function App() {
 						</button>
 					)}
 					<button
+						type="button"
 						className={s.menuButton}
 						aria-label="메뉴"
 						onClick={() => open("menu")}
@@ -300,7 +388,9 @@ export default function App() {
 					) : !status || error?.message === "데이터 형식 오류" ? (
 						<div className={s.panel}>
 							{error?.message ?? "데이터가 없어요"}
-							<button onClick={() => refetch()}>다시 시도</button>
+							<button type="button" onClick={() => refetch()}>
+								다시 시도
+							</button>
 						</div>
 					) : status.system_status === "대기" ? (
 						<div className={s.panel}>
@@ -349,6 +439,7 @@ export default function App() {
 				)}
 				{sheet && (
 					<Overlay
+						pwa={pwa}
 						sheet={sheet}
 						close={() => open(null)}
 						show={open}

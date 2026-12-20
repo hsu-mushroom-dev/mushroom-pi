@@ -17,6 +17,7 @@ export function EasyHome() {
 			<small>다음에 열어도 손쉬운 사용이 유지돼요.</small>
 			<div className={s.between}>
 				<button
+					type="button"
 					data-tone={
 						level === "정상" ? "ok" : level === "위험" ? "danger" : "caution"
 					}
@@ -25,7 +26,7 @@ export function EasyHome() {
 					{level === "정상" ? "✓ " : "! "}
 					{level}
 				</button>
-				<button onClick={() => open("targets")}>
+				<button type="button" onClick={() => open("targets")}>
 					{status.growth_stage} · {elapsed(status.timestamp, at)}
 				</button>
 			</div>

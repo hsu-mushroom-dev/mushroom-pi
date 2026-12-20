@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { mock } from "./api/client";
+
 import { retry } from "./hooks/queries";
 import App from "./App";
 import "pretendard/dist/web/variable/pretendardvariable.css";
@@ -10,7 +10,8 @@ const client = new QueryClient({
 	defaultOptions: { queries: { retry, staleTime: 4000 } },
 });
 async function start() {
-	if (mock) await (await import("./mocks/browser")).startMocks();
+	if (import.meta.env.VITE_USE_MOCK === "true")
+		await (await import("./mocks/browser")).startMocks();
 	const root = document.getElementById("root");
 	if (root)
 		createRoot(root).render(

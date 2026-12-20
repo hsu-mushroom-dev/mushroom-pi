@@ -220,6 +220,7 @@ export function History({ compact = false }: { compact?: boolean }) {
 				<div className={s.period}>
 					{periods.map((p, i) => (
 						<button
+							type="button"
 							key={p}
 							aria-pressed={period === p}
 							onClick={() => setPeriod(p)}
@@ -234,6 +235,7 @@ export function History({ compact = false }: { compact?: boolean }) {
 					const SymbolIcon = symbols[k];
 					return (
 						<button
+							type="button"
 							key={k}
 							data-metric={k}
 							aria-pressed={metric === k}
