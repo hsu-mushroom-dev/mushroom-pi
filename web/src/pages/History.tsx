@@ -24,7 +24,7 @@ import s from "../styles/history.module.css";
 
 const periods = [86400, 604800, 0];
 const shortDate = (t: number) => dateKey(t).slice(5).replace("-", ".");
-const epoch = (date: string) => Date.parse(date + "T00:00:00+09:00") / 1000;
+const epoch = (date: string) => Date.parse(`${date}T00:00:00+09:00`) / 1000;
 const ticks = {
 	fill: "var(--color-text-secondary)",
 	fontSize: "var(--size-12)",
@@ -109,7 +109,7 @@ function GraphCard({ metric, period }: { metric: Metric; period: number }) {
 								<Tooltip
 									contentStyle={tooltip}
 									labelFormatter={(v) =>
-										day(dateKey(Number(v))) + " " + time(Number(v))
+										`${day(dateKey(Number(v)))} ${time(Number(v))}`
 									}
 									formatter={(v) => [
 										valueText(metric, Number(v)) + units[metric],
@@ -142,7 +142,7 @@ function Growth() {
 			<div className={s.head}>
 				<b>생육 면적 %</b>
 				<span>
-					성장률 {rate == null ? "—" : (rate > 0 ? "+" : "") + rate + "%p/일"}
+					성장률 {rate == null ? "—" : `${(rate > 0 ? "+" : "") + rate}%p/일`}
 				</span>
 			</div>
 			{!data.length || q.isError ? (
@@ -193,7 +193,7 @@ function Growth() {
 							<Tooltip
 								contentStyle={tooltip}
 								labelFormatter={(v) => day(dateKey(Number(v)))}
-								formatter={(v) => [String(v) + "%", "면적"]}
+								formatter={(v) => [`${String(v)}%`, "면적"]}
 							/>
 							<Line
 								dataKey="area_ratio"
@@ -210,7 +210,7 @@ function Growth() {
 		</section>
 	);
 }
-export function History({ compact = false }: { compact?: boolean }) {
+export default function History({ compact = false }: { compact?: boolean }) {
 	const [metric, setMetric] = useState<Metric>("temperature");
 	const [period, setPeriod] = useState(86400);
 	const alerts = useAlerts();

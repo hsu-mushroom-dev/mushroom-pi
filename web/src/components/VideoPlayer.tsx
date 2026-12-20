@@ -5,6 +5,9 @@ import { useStream } from "../hooks/useStream";
 import { useFarm } from "../hooks/farm";
 import { Maximize } from "lucide-react";
 import s from "../styles/app.module.css";
+function bindStream(el: HTMLImageElement | null) {
+	if (el) return () => el.removeAttribute("src");
+}
 export function VideoPlayer({ preview = false }: { preview?: boolean }) {
 	const stream = useStream(),
 		{ status } = useFarm();
@@ -25,6 +28,7 @@ export function VideoPlayer({ preview = false }: { preview?: boolean }) {
 			)}
 			{stream.src && (
 				<img
+					ref={bindStream}
 					key={stream.key}
 					src={stream.src}
 					alt="재배기 실시간 영상"

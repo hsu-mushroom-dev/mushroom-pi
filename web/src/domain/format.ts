@@ -32,8 +32,8 @@ export const time = (t: number) => clock.format(t * 1000);
 export const dateKey = (t: number) =>
 	new Date((t + 32400) * 1000).toISOString().slice(0, 10);
 export function day(date: string) {
-	return Number(date.slice(5, 7)) + "월 " + Number(date.slice(-2)) + "일";
+	return `${Number(date.slice(5, 7))}월 ${Number(date.slice(-2))}일`;
 }
 export function elapsed(t: number, at: number) {
-	return Math.max(0, Math.floor(at - t)) + "초 전 갱신";
+	return `${Math.max(0, Math.floor(at - t))}초 전 갱신`;
 }

@@ -75,11 +75,11 @@ export function SensorCard({
 			</div>
 			<span>
 				{offline
-					? time(snap.timestamp) + " 기준"
+					? `${time(snap.timestamp)} 기준`
 					: n === null
 						? "센서 확인 필요"
 						: large && flag
-							? flag + " · 범위 확인"
+							? `${flag} · 범위 확인`
 							: target(snap.growth_stage, metric)}
 			</span>
 		</article>

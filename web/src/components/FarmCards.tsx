@@ -22,7 +22,7 @@ export function StatusCard() {
 			? "재배 환경이 좋아요"
 			: (status.status_reasons[0] ??
 				(missing
-					? labels[missing] + " 센서 확인 필요"
+					? `${labels[missing]} 센서 확인 필요`
 					: "재배 환경을 확인하세요"));
 	return (
 		<section className={s.environment}>
@@ -65,7 +65,7 @@ export function ForecastCard() {
 					<span>
 						· {day(data.harvest_from)}~
 						{data.harvest_from.slice(0, 7) === data.harvest_to.slice(0, 7)
-							? Number(data.harvest_to.slice(-2)) + "일"
+							? `${Number(data.harvest_to.slice(-2))}일`
 							: day(data.harvest_to)}
 					</span>
 				</>

@@ -131,13 +131,13 @@ export function ControlToast() {
 	if (!cmd || control.isPending || control.isIdle) return null;
 	const text =
 		cmd.device === "mode"
-			? (cmd.value ? "자동" : "수동") + " 모드로 바꿨어요"
+			? `${cmd.value ? "자동" : "수동"} 모드로 바꿨어요`
 			: labels[cmd.device] +
 				(cmd.device === "fan" ? "을" : "를") +
 				(cmd.value ? " 켰어요" : " 껐어요");
 	return (
 		<div className={s.toast} role="status">
-			{control.isError ? "! 적용에 실패했어요" : "✓ " + text}
+			{control.isError ? "! 적용에 실패했어요" : `✓ ${text}`}
 		</div>
 	);
 }

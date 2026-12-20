@@ -89,13 +89,20 @@ export const alerts = z.object({
 });
 export const session = z.object({ token: str.min(1), expires_t: n });
 export type Session = z.infer<typeof session>;
-export const control = z.object({
-	result: z.literal("ok"),
-	manual_mode: b,
-	device: z.enum(devices),
-	value: b,
-	applied: b,
-});
+export const control = z.union([
+	z.object({
+		result: z.literal("ok"),
+		applied: z.literal(false),
+		request: z.unknown(),
+	}),
+	z.object({
+		result: z.literal("ok"),
+		manual_mode: b,
+		device: z.enum(devices),
+		value: b,
+		applied: z.literal(true),
+	}),
+]);
 export const settings = z.object({
 	result: z.literal("ok"),
 	manual_mode: b,

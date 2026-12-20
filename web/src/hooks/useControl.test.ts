@@ -76,3 +76,15 @@ it("Pi에 로그인이 없으면 준비 중으로 표시한다", async () => {
 	);
 	await expect(api.login("")).rejects.toThrow("관리자 로그인 준비 중");
 });
+it("HTTP 200이라도 applied가 false이면 완료로 표시하지 않는다", async () => {
+	saveSession({ token: crypto.randomUUID(), expires_t: now() + 120 });
+	vi.stubGlobal(
+		"fetch",
+		vi
+			.fn()
+			.mockResolvedValue(
+				Response.json({ result: "ok", applied: false, request: command }),
+			),
+	);
+	await expect(applyCommand(command)).rejects.toThrow("적용에 실패");
+});

@@ -13,7 +13,7 @@ import {
 	useNavigate,
 } from "react-router";
 import { Home } from "./pages/Home";
-import { History } from "./pages/History";
+import { History } from "./components/HistoryPanel";
 import { Live } from "./pages/Live";
 import { House, Menu, Video, ChartLine, SlidersHorizontal } from "lucide-react";
 import { Context, type Sheet } from "./hooks/farm";
@@ -321,7 +321,7 @@ export default function App() {
 				{offline && (
 					<div className={s.warning} role="alert">
 						! 재배기 연결 끊김
-						{status ? " · 마지막 갱신 " + time(status.timestamp) : ""}
+						{status ? ` · 마지막 갱신 ${time(status.timestamp)}` : ""}
 					</div>
 				)}
 				{!mock && <Updates />}

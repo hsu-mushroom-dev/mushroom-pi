@@ -21,6 +21,6 @@ export function target(stage: Stage, key: Metric) {
 	if (key === "light") return "최근 1시간";
 	const [a, b] = ranges[stage][key];
 	return key === "co2"
-		? "목표 " + a.toLocaleString("ko-KR") + " ppm 이하"
-		: "목표 " + a + "~" + b + (key === "humidity" ? "%" : "°C");
+		? `목표 ${a.toLocaleString("ko-KR")} ppm 이하`
+		: `목표 ${a}~${b}${key === "humidity" ? "%" : "°C"}`;
 }

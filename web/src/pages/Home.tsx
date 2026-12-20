@@ -1,5 +1,5 @@
 import { Control } from "./Control";
-import { History } from "./History";
+import { History } from "../components/HistoryPanel";
 import { VideoPlayer } from "../components/VideoPlayer";
 import { SensorCard } from "../components/SensorCard";
 import {

@@ -27,7 +27,7 @@ const error = (status: number, message: string) =>
 const params = (r: Request) => new URL(r.url).searchParams;
 const check = (r: Request) => {
 	const s = readSession();
-	return s && r.headers.get("Authorization") === "Bearer " + s.token;
+	return s && r.headers.get("Authorization") === `Bearer ${s.token}`;
 };
 function setMode(auto: boolean) {
 	farm.mode = auto ? "auto" : "manual";

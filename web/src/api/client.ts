@@ -6,7 +6,7 @@ export const mock = import.meta.env.VITE_USE_MOCK === "true";
 const base = mock
 	? ""
 	: (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-export const endpoint = (path: string) => base + "/api/" + path;
+export const endpoint = (path: string) => `${base}/api/${path}`;
 export function photoUrl(url: string | null) {
 	if (!url) return undefined;
 	try {
@@ -47,7 +47,7 @@ async function request<T>(
 			cache: "no-store",
 			headers: {
 				...(body ? { "Content-Type": "application/json" } : {}),
-				...(token ? { Authorization: "Bearer " + token } : {}),
+				...(token ? { Authorization: `Bearer ${token}` } : {}),
 			},
 			body: body ? JSON.stringify(body) : undefined,
 			signal: signal ?? AbortSignal.timeout(8000),
@@ -78,12 +78,12 @@ export const api = {
 	health: () => request("health", schema.health),
 	history: (from: number, to: number, step?: number) =>
 		request(
-			"history?from=" + from + "&to=" + to + (step ? "&step=" + step : ""),
+			`history?from=${from}&to=${to}${step ? `&step=${step}` : ""}`,
 			schema.history,
 		),
 	images: (before?: number) =>
 		request(
-			"images?limit=12" + (before ? "&before=" + before : ""),
+			`images?limit=12${before ? `&before=${before}` : ""}`,
 			schema.images,
 		),
 	growth: () => request("growth", schema.growth),

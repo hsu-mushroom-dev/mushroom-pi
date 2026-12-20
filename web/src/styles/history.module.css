@@ -38,7 +38,7 @@
 }
 .filters button[aria-pressed="true"] {
 	background: var(--series);
-	color: var(--color-white);
+	color: var(--color-surface);
 }
 .filters button[data-metric="light"] {
 	color: var(--color-text-lightValue);
@@ -63,7 +63,7 @@
 	font-size: var(--size-17);
 	color: var(--series, var(--color-text-primary));
 }
-.graph[data-metric="light"] b {
+:where(.graph[data-metric="light"]) .head b {
 	color: var(--color-text-primary);
 }
 .graph[data-metric="light"] svg:not(:global(.recharts-surface)) {

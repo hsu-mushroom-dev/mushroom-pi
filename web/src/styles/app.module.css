@@ -98,10 +98,7 @@ small {
 .header h1 {
 	margin-right: auto;
 }
-.header .secondary {
-	min-height: 44px;
-	padding: 0 var(--space-12);
-}
+
 .connection {
 	flex-direction: column;
 	align-items: flex-end;
@@ -235,7 +232,7 @@ small {
 .sensor,
 .forecast,
 .deviceSummary,
-.easy .pair a {
+:where(.easy) .pair a {
 	background: var(--color-surface);
 	border: 1px solid var(--color-line);
 	border-radius: var(--radius-16);
@@ -323,9 +320,7 @@ small {
 .sensorHead > :last-child:not(:first-child) {
 	margin-left: auto;
 }
-.sensor[data-tone="stale"] svg:last-child {
-	color: var(--color-text-secondary);
-}
+
 .value {
 	font-size: var(--size-32);
 	font-weight: 700;
@@ -348,7 +343,7 @@ small {
 .forecast svg {
 	background: var(--color-brand);
 	color: var(--color-onBrand);
-	padding: 2px;
+
 	border-radius: var(--radius-4);
 }
 .forecast b {
@@ -367,7 +362,7 @@ small {
 .deviceSummary .chip {
 	padding: var(--space-4) var(--space-8);
 }
-.deviceSummary div div {
+.deviceSummary :where(div) div {
 	display: flex;
 	gap: var(--space-12);
 	margin-top: var(--space-8);
@@ -379,9 +374,7 @@ small {
 	min-height: 44px;
 	padding: var(--space-8) var(--space-12);
 }
-.deviceSummary svg {
-	width: var(--space-16);
-}
+
 .easy {
 	gap: var(--space-16);
 }
@@ -405,8 +398,6 @@ small {
 .easy .sensorHead svg {
 	grid-column: 1;
 	grid-row: 1 / 3;
-	width: var(--space-32);
-	height: var(--space-32);
 }
 .easy .value {
 	grid-column: 3;
@@ -418,20 +409,18 @@ small {
 	grid-column: 2;
 	font-size: var(--size-15);
 }
-.easy .pair a,
-.easy > a {
+.easy > a,
+.easy .pair a {
 	font-size: var(--size-20);
 	min-height: 64px;
 	font-weight: 700;
 	border-radius: var(--radius-16);
 }
-.easy .between button {
+:where(.easy) .between button {
 	font-size: var(--size-17);
 	font-weight: 700;
 }
-.easy .between button:first-child {
-	font-size: var(--size-22);
-}
+
 .menu,
 .sheet {
 	padding: 0;
@@ -500,6 +489,16 @@ small {
 .switch[data-on="true"] {
 	background: var(--color-brand);
 	justify-content: flex-end;
+}
+.header .secondary {
+	min-height: 44px;
+	padding: 0 var(--space-12);
+}
+.sensor[data-tone="stale"] svg:last-child {
+	color: var(--color-text-secondary);
+}
+.easy .between button:first-child {
+	font-size: var(--size-22);
 }
 .skeleton {
 	height: 65dvh;
@@ -597,34 +596,34 @@ small {
 }
 .page[data-video="true"] {
 	color-scheme: dark;
-	--color-bg: #171715;
-	--color-surface: #242422;
-	--color-text-primary: #faf8f4;
-	--color-text-secondary: #c4c0b9;
-	--color-line: #393936;
-	--color-status-ok: #85dfac;
-	--color-status-okBg: #153e2a;
-	--color-status-caution: #ffbc72;
-	--color-status-cautionBg: #50331a;
-	--color-status-danger: #ffa39d;
-	--color-status-dangerBg: #542424;
-	--color-white: #ffffff;
-	--color-black: #151513;
-	--color-brand: #ffda17;
-	--color-live: #ba3027;
-	--color-switch-off: #87847b;
-	--color-series-temperature: #ffae8b;
-	--color-band-temperature: #472f29;
-	--color-series-humidity: #82c4ff;
-	--color-band-humidity: #1d3751;
-	--color-series-co2: #c7a5ff;
-	--color-band-co2: #382b50;
-	--color-text-lightValue: #f4d258;
-	--color-onBrand: #141414;
-	--color-band-growth: #393939;
-	--color-switch-thumb: #242422;
-	--color-series-light: #ffde36;
-	--color-selection-light: #463c18;
+	--color-bg: var(--dark-bg);
+	--color-surface: var(--dark-surface);
+	--color-text-primary: var(--dark-text-primary);
+	--color-text-secondary: var(--dark-text-secondary);
+	--color-line: var(--dark-line);
+	--color-status-ok: var(--dark-status-ok);
+	--color-status-okBg: var(--dark-status-okBg);
+	--color-status-caution: var(--dark-status-caution);
+	--color-status-cautionBg: var(--dark-status-cautionBg);
+	--color-status-danger: var(--dark-status-danger);
+	--color-status-dangerBg: var(--dark-status-dangerBg);
+	--color-white: var(--dark-white);
+	--color-black: var(--dark-black);
+	--color-brand: var(--dark-brand);
+	--color-live: var(--dark-live);
+	--color-switch-off: var(--dark-switch-off);
+	--color-series-temperature: var(--dark-series-temperature);
+	--color-band-temperature: var(--dark-band-temperature);
+	--color-series-humidity: var(--dark-series-humidity);
+	--color-band-humidity: var(--dark-band-humidity);
+	--color-series-co2: var(--dark-series-co2);
+	--color-band-co2: var(--dark-band-co2);
+	--color-text-lightValue: var(--dark-text-lightValue);
+	--color-onBrand: var(--dark-onBrand);
+	--color-band-growth: var(--dark-band-growth);
+	--color-switch-thumb: var(--dark-switch-thumb);
+	--color-series-light: var(--dark-series-light);
+	--color-selection-light: var(--dark-selection-light);
 }
 .dashboard {
 	display: grid;
