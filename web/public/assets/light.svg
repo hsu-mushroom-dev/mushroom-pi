@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="icon">
+<path id="sun" d="M12 6.5C15.04 6.5 17.5 8.96 17.5 12C17.5 15.04 15.04 17.5 12 17.5C8.96 17.5 6.5 15.04 6.5 12C6.5 8.96 8.96 6.5 12 6.5Z" fill-rule="evenodd" clip-rule="evenodd" fill="#C89700"/>
+<path id="sunRays" d="M12 1.5V4M12 20V22.5M1.5 12H4M20 12H22.5M4.58 4.58L6.34 6.34M17.66 17.66L19.42 19.42M4.58 19.42L6.34 17.66M17.66 6.34L19.42 4.58" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#C89700"/>
+</g>
+</svg>

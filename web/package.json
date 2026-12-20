@@ -6,12 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "lint": "eslint src",
+    "lint": "biome lint src",
     "test": "vitest run",
     "preview": "vite preview"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.22.2"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
