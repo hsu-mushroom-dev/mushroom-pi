@@ -13,3 +13,8 @@ status.json
 manual_control.json
 # 수집 데이터 (DB, 이미지)
 data/
+
+/web/node_modules/
+/web/dist/
+/web/.env*
+!/web/.env.example
