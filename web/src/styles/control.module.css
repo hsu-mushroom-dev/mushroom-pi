@@ -1,0 +1,115 @@
+.controls,
+.top,
+.details {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+}
+.top {
+	font-size: var(--size-17);
+}
+.modes,
+.access,
+.device {
+	display: flex;
+	align-items: center;
+	gap: var(--space-12);
+	background: var(--color-surface);
+	border-radius: var(--radius-16);
+	padding: var(--space-16);
+}
+.modes {
+	background: var(--color-line);
+	padding: var(--space-4);
+	gap: 0;
+}
+.modes button {
+	flex: 1;
+	min-height: 44px;
+	border-radius: var(--radius-12);
+	font-weight: 700;
+}
+.modes [aria-pressed="true"] {
+	background: var(--color-brand);
+	color: var(--color-onBrand);
+}
+.access p {
+	flex: 1;
+}
+.note {
+	color: var(--color-text-secondary);
+	min-height: var(--space-40);
+	font-size: var(--size-15);
+	padding: var(--space-4);
+}
+.device {
+	min-height: 96px;
+	text-align: left;
+	border: 1px solid var(--color-line);
+}
+.device[disabled] {
+	opacity: 0.85;
+}
+.glyph {
+	display: grid;
+	place-items: center;
+	background: var(--color-bg);
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-16);
+}
+.details {
+	flex: 1;
+	gap: var(--space-4);
+	font-size: var(--size-17);
+}
+.toast {
+	position: fixed;
+	bottom: calc(88px + env(safe-area-inset-bottom));
+	left: 50%;
+	transform: translateX(-50%);
+	padding: var(--space-16);
+	width: min(358px, 90vw);
+	text-align: center;
+	background: var(--color-text-primary);
+	color: var(--color-bg);
+	z-index: 5;
+	border-radius: var(--radius-16);
+}
+.password {
+	height: 56px;
+	background: var(--color-bg);
+	color: var(--color-text-primary);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-12);
+	padding: var(--space-16);
+	font-size: var(--size-17);
+}
+.password[aria-invalid="true"] {
+	border: 2px solid var(--color-status-danger);
+}
+.controls[data-compact="true"] {
+	gap: var(--space-4);
+	padding: var(--space-16) var(--space-24);
+	background: var(--color-surface);
+	border-radius: var(--radius-20);
+}
+.controls[data-compact="true"] .top {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	font-size: var(--size-20);
+}
+.controls[data-compact="true"] .modes {
+	width: 64%;
+}
+.controls[data-compact="true"] .note {
+	font-size: var(--size-13);
+	min-height: 0;
+	text-align: center;
+}
+.controls[data-compact="true"] .device {
+	min-height: 60px;
+	padding: var(--space-4) 0;
+	border: 0;
+}
