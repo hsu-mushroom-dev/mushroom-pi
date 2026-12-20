@@ -10,7 +10,7 @@
 |---|---|
 | 주소 | `http://mushroom-pi:5001` (Tailscale) · `http://192.168.35.21:5001` (현장) |
 | 형식 | JSON (UTF-8) |
-| 인증 | **없음** (Sprint 4에서 추가 예정) |
+| 인증 | 현재 **없음**. S4부터 조작 API는 관리자 토큰 필요 ([웹용 추가 API](#웹용-추가-api-sprint-14-형식-확정)) |
 | 실행 | `python app_server.py` (controller와 별도) |
 
 ---
@@ -167,19 +167,128 @@ curl -X POST http://mushroom-pi:5001/api/settings \
 
 ---
 
-## 추가 예정 (Sprint 2~4)
+## 웹용 추가 API (Sprint 1~4, 형식 확정)
 
-기존 API는 그대로 두고 아래를 추가합니다. 세부 형식은 해당 스프린트에서 확정합니다.
+웹 앱([mushroom-web](https://github.com/hsu-mushroom-dev/mushroom-web))과 백엔드가 이 형식을 기준으로 개발합니다. **바꿀 때는 이 문서를 먼저 고치고** 양쪽에 알립니다. 기존 API는 그대로 두고, `/api/status`에는 필드만 추가합니다(기존 앱 호환).
 
-| 메서드 | 경로 | 내용 | 스프린트 |
+### 공통 원칙
+
+| 항목 | 규칙 |
+|---|---|
+| 공개 주소 | `https://mushroom-pi.tail7b082d.ts.net` (Tailscale Funnel, S4) |
+| CORS | Vercel 배포 주소와 `http://localhost:5173`만 허용 |
+| 시각 | Unix 초(`t`, 숫자). 화면 표시는 웹에서 KST로 변환 |
+| 측정 실패 | `0`이 아니라 **`null`** |
+| 오류 | HTTP 상태 코드 + `{"error": "메시지"}` (`400`, `401`, `404`, `429`, `500`) |
+| 권한 | 조회(GET)는 공개. **조작(`/api/control`, `/api/settings`)은 `Authorization: Bearer <token>` 필요** |
+
+### 엔드포인트
+
+| 메서드 | 경로 | 권한 | 스프린트 |
 |---|---|---|---|
-| GET | `/api/history?from=&to=&metric=` | 센서 시계열 | S2 |
-| GET | `/api/alerts` | 경고·조치 이력 (`alerts`, `actions`) | S3 |
-| GET | `/api/growth` | 생육 면적, 성장률 | S2 |
-| GET | `/api/forecast` | 예상 수확일, 남은 일수, 오차 범위 | S3 |
-| GET | `/api/health` | 수집 서비스·센서·카메라 동작 상태 | S1 |
+| GET | `/api/status` (필드 추가) | 공개 | S1 |
+| GET | `/api/health` | 공개 | S1 |
+| GET | `/api/history` | 공개 | S2 |
+| GET | `/api/stream` | 공개 | S2 |
+| GET | `/api/images` | 공개 | S2 |
+| GET | `/api/growth` | 공개 | S2 |
+| GET | `/api/forecast` | 공개 | S3 |
+| GET | `/api/alerts` | 공개 | S3 |
+| POST | `/api/auth/login` | 공개 | S4 |
+| POST | `/api/control`, `/api/settings` | **관리자** | S4 |
 
-공통 원칙:
-- 측정 실패는 `0`이 아니라 **`null`**
-- 시각은 **ISO 8601 (KST)** 와 Unix 초를 함께
-- 오류는 **HTTP 상태 코드**로 (`400`, `404`, `500`)
+### GET `/api/status` 추가 필드
+
+```json
+{
+  "temperature": 20.4, "humidity": null, "co2": 956, "light": 0,
+  "growth_stage": "생육단계", "system_status": "주의",
+  "humidifier": true, "fan": true, "led": false,
+  "camera_image_url": "https://.../api/camera/20270112_142000.jpg",
+  "timestamp": 1799648400.2,
+
+  "mode": "manual",
+  "manual_until": 1799650200,
+  "humidifier_available": true,
+  "status_reasons": ["습도 센서 읽기 실패"]
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `mode` | `auto` · `manual` |
+| `manual_until` | 수동 모드가 자동으로 돌아가는 시각 (자동 모드면 `null`). 수동 조작 후 30분 |
+| `humidifier_available` | Tapo 플러그 연결 여부. `false`면 가습기 버튼 비활성 |
+| `status_reasons` | `system_status`가 주의·위험인 이유 (최대 3개) |
+
+### GET `/api/health`
+
+```json
+{ "collector": "running", "last_sensor_t": 1799648400, "last_image_t": 1799648100,
+  "sensors": { "dht11": "ok", "mhz14a": "ok", "cds": "fail" }, "camera": "ok" }
+```
+
+### GET `/api/history?from=&to=&step=`
+
+`step`(초)을 생략하면 서버가 **1,000점 이하**가 되게 정합니다. 구간 평균값을 돌려줍니다.
+
+```json
+{ "from": 1799562000, "to": 1799648400, "step": 300,
+  "points": [ { "t": 1799562000, "temperature": 20.1, "humidity": 90.5, "co2": 980, "light": 120 } ] }
+```
+
+### GET `/api/stream`
+
+`multipart/x-mixed-replace` MJPEG, 5fps 내외, 1280×720 이하. 웹에서는 `<img src>`로 표시합니다. 동시 시청자가 많으면 해상도를 낮출 수 있습니다.
+
+### GET `/api/images?limit=50&before=`
+
+5분 간격 촬영 사진 목록 (최신순).
+
+```json
+{ "images": [ { "t": 1799648100, "url": "https://.../api/camera/20270112_141500.jpg" } ], "next_before": 1799633100 }
+```
+
+### GET `/api/growth`
+
+```json
+{ "batch": { "id": 1, "name": "1주기", "start_t": 1799366400 },
+  "points": [ { "date": "2027-01-12", "area_ratio": 18.4, "growth_rate": 3.1 } ] }
+```
+
+`area_ratio`: 관심 영역 대비 버섯 면적(%), `growth_rate`: 전날 대비 면적 증가(%p/일). 측정이 없는 날은 `null`.
+
+### GET `/api/forecast`
+
+```json
+{ "available": true, "stage": "생육단계",
+  "harvest_from": "2027-01-19", "harvest_to": "2027-01-21", "days_left": 3,
+  "basis": { "avg_temperature": 18.9, "avg_humidity": 89.2, "avg_co2": 1120, "out_of_range_minutes": 45 },
+  "updated_t": 1799648400 }
+```
+
+데이터가 부족하면 `{ "available": false, "reason": "생육 데이터 수집 중" }`.
+
+### GET `/api/alerts?limit=50`
+
+```json
+{ "alerts": [ { "id": 12, "t": 1799645000, "level": "주의", "type": "humidity_low",
+  "message": "습도 낮음 · 82%", "action": "가습기 물을 확인하세요", "resolved_t": null } ] }
+```
+
+`level`: `주의` · `위험`. `type`: `temperature_high`, `temperature_low`, `humidity_low`, `humidity_high`, `co2_high`, `sensor_fail`, `sensor_stuck`, `camera_fail`.
+
+### POST `/api/auth/login`
+
+```json
+요청  { "password": "..." }
+응답  { "token": "...", "expires_t": 1799691600 }     // 12시간
+실패  401 { "error": "비밀번호가 맞지 않아요" }
+      429 { "error": "잠시 후 다시 시도하세요" }     // 5회 실패 시 5분
+```
+
+비밀번호는 Pi의 `.env`(`ADMIN_PASSWORD`)에만 둡니다.
+
+### POST `/api/control`, `/api/settings` (권한 추가)
+
+요청·응답 형식은 위의 기존 형식 그대로. `Authorization` 헤더가 없거나 토큰이 만료되면 `401`. 잘못된 `device`는 `400`.
