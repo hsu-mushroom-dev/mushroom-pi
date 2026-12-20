@@ -1,0 +1,6 @@
+# 줄바꿈은 항상 LF로 저장 (Windows에서 작업해도 CRLF가 섞이지 않게)
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.tflite binary
+*.db binary
