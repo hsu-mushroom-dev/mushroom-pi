@@ -7,3 +7,9 @@ __pycache__/
 *.pyc
 .env
 *.swp
+
+# 실행 중 계속 바뀌는 상태 파일
+status.json
+manual_control.json
+# 수집 데이터 (DB, 이미지)
+data/

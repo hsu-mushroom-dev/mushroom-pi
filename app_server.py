@@ -1,206 +1,120 @@
 from flask import Flask, jsonify, request, send_from_directory
 import os
+import json
 import time
 import traceback
-import asyncio
-
-from sensor.DHT11 import DHT11Sensor
-from sensor.CDS import CdSSensor
-from sensor.MHZ14A import MHZ14ASensor
-
-try:
-    from stage_manager import StageManager
-except Exception:
-    StageManager = None
+import subprocess
+import sys
+import signal
+import atexit
 
 try:
     from camera.capture import CameraCapture
 except Exception:
     CameraCapture = None
 
-try:
-    from tapo_plug import TapoHumidifier
-except Exception as e:
-    TapoHumidifier = None
-    TAPO_IMPORT_ERROR = e
-else:
-    TAPO_IMPORT_ERROR = None
-
-
 app = Flask(__name__)
 
-# 센서 객체
-dht_sensor = None
-cds_sensor = None
-co2_sensor = None
+BASE_DIR = "/home/pi/mushroom"
+STATUS_FILE = os.path.join(BASE_DIR, "status.json")
+MANUAL_FILE = os.path.join(BASE_DIR, "manual_control.json")
+CONTROLLER_FILE = os.path.join(BASE_DIR, "controller.py")
 
-# 단계 관리자
-stage_manager = None
-manual_stage = None
+CAMERA_DIR = os.path.join(BASE_DIR, "camera", "captures")
+CAMERA_CAPTURE_INTERVAL = 5
 
-# 카메라 객체
+controller_process = None
 camera_capture = None
 last_camera_path = None
 last_capture_time = 0
-CAMERA_CAPTURE_INTERVAL = 5
 
-# Tapo 가습기 객체
-tapo_humidifier = None
 
-# 카메라 이미지 저장 폴더
-CAMERA_DIR = os.path.join(os.path.dirname(__file__), "camera", "captures")
+def load_manual_control():
+    if not os.path.exists(MANUAL_FILE):
+        return {
+            "manual_mode": False,
+            "humidifier": False,
+            "fan": False,
+            "led": False,
+        }
 
-# 앱에 보여줄 장치 상태
-# 실제 제어는 현재 Tapo 가습기만 수행
+    try:
+        with open(MANUAL_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {
+            "manual_mode": False,
+            "humidifier": False,
+            "fan": False,
+            "led": False,
+        }
 
-device_state = {
-    "humidifier": False,
-    "fan": False,
-    "cooler": False,
-    "led": False,
-}
 
-# 센서 읽기 실패 시 마지막 정상값 유지
-last_sensor_data = {
-    "temperature": 0.0,
-    "humidity": 0.0,
-    "co2": 0,
-    "light": 0,
-}
+def save_manual_control(data):
+    with open(MANUAL_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
 
 STAGE_TO_APP = {
     "발생": "발생단계",
     "생육": "생육단계",
     "수확": "수확단계",
+    "발생단계": "발생단계",
+    "생육단계": "생육단계",
+    "수확단계": "수확단계",
 }
 
 
-def setup_tapo_devices():
-    global tapo_humidifier
+def start_controller():
+    global controller_process
 
-    if TapoHumidifier is None:
-        tapo_humidifier = None
-        print(f"[AppServer] Tapo 모듈 불러오기 실패: {TAPO_IMPORT_ERROR}")
+    if controller_process is not None and controller_process.poll() is None:
         return
 
     try:
-        tapo_humidifier = TapoHumidifier()
-        asyncio.run(tapo_humidifier.setup())
-        print("[AppServer] Tapo 가습기 초기화 완료")
+        controller_process = subprocess.Popen(
+            [sys.executable, CONTROLLER_FILE],
+            cwd=BASE_DIR,
+        )
+        print(f"[AppServer] controller.py 자동 실행 시작, pid={controller_process.pid}")
     except Exception as e:
-        tapo_humidifier = None
-        print(f"[AppServer] Tapo 가습기 초기화 실패: {e}")
+        controller_process = None
+        print(f"[AppServer] controller.py 자동 실행 실패: {e}")
 
 
-def setup_hardware():
-    global dht_sensor, cds_sensor, co2_sensor
-    global stage_manager, camera_capture
+def stop_controller():
+    global controller_process
 
-    print("[AppServer] 하드웨어 초기화 시작")
+    if controller_process is None:
+        return
 
-    # 단계 관리자 초기화
-    if StageManager is not None:
+    if controller_process.poll() is None:
+        print("[AppServer] controller.py 종료 중")
         try:
-            stage_manager = StageManager()
-            stage_manager.start()
-            print("[AppServer] StageManager 초기화 완료")
-        except Exception as e:
-            stage_manager = None
-            print(f"[AppServer] StageManager 초기화 실패: {e}")
-
-    # DHT11 온습도 센서 초기화
-    try:
-        dht_sensor = DHT11Sensor()
-        dht_sensor.setup()
-    except Exception as e:
-        dht_sensor = None
-        print(f"[AppServer] DHT11 초기화 실패: {e}")
-
-    # CdS 조도 센서 초기화
-    try:
-        cds_sensor = CdSSensor()
-        cds_sensor.setup()
-    except Exception as e:
-        cds_sensor = None
-        print(f"[AppServer] CdS 초기화 실패: {e}")
-
-    # MH-Z14A CO2 센서 초기화
-    try:
-        co2_sensor = MHZ14ASensor()
-        co2_sensor.setup()
-    except Exception as e:
-        co2_sensor = None
-        print(f"[AppServer] CO2 초기화 실패: {e}")
-
-    # 카메라 초기화
-    if CameraCapture is not None:
-        try:
-            camera_capture = CameraCapture()
-            camera_capture.setup()
-            print("[AppServer] 카메라 초기화 완료")
-        except Exception as e:
-            camera_capture = None
-            print(f"[AppServer] 카메라 초기화 실패: {e}")
-
-    # Tapo 가습기 초기화
-    setup_tapo_devices()
-
-    print("[AppServer] 하드웨어 초기화 완료")
-
-
-def get_growth_stage():
-    if manual_stage is not None:
-        return manual_stage
-
-    if stage_manager is not None:
-        try:
-            stage_value = stage_manager.current_stage().value
-            return STAGE_TO_APP.get(stage_value, stage_value)
+            controller_process.send_signal(signal.SIGINT)
+            controller_process.wait(timeout=5)
         except Exception:
-            pass
+            controller_process.terminate()
 
-    return "생육단계"
+    controller_process = None
 
 
-def read_sensors():
-    global last_sensor_data
+def setup_camera():
+    global camera_capture
 
-    temp = None
-    humi = None
-    lux = None
-    co2_value = None
-
-    try:
-        if dht_sensor is not None:
-            temp, humi = dht_sensor.read()
-    except Exception as e:
-        print(f"[AppServer] DHT11 읽기 실패: {e}")
+    if CameraCapture is None:
+        print("[AppServer] CameraCapture import 실패")
+        camera_capture = None
+        return
 
     try:
-        if cds_sensor is not None:
-            lux, raw = cds_sensor.read()
+        os.makedirs(CAMERA_DIR, exist_ok=True)
+        camera_capture = CameraCapture()
+        camera_capture.setup()
+        print("[AppServer] 카메라 초기화 완료")
     except Exception as e:
-        print(f"[AppServer] CdS 읽기 실패: {e}")
-
-    try:
-        if co2_sensor is not None:
-            co2_value = co2_sensor.read()
-    except Exception as e:
-        print(f"[AppServer] CO2 읽기 실패: {e}")
-
-    if temp is not None:
-        last_sensor_data["temperature"] = float(temp)
-
-    if humi is not None:
-        last_sensor_data["humidity"] = float(humi)
-
-    if lux is not None:
-        last_sensor_data["light"] = int(lux)
-
-    if co2_value is not None:
-        last_sensor_data["co2"] = int(co2_value)
-
-    return last_sensor_data
+        camera_capture = None
+        print(f"[AppServer] 카메라 초기화 실패: {e}")
 
 
 def capture_latest_image_if_needed():
@@ -222,9 +136,7 @@ def capture_latest_image_if_needed():
         print(f"[AppServer] 카메라 촬영 실패: {e}")
 
 
-def get_latest_camera_image_url():
-    capture_latest_image_if_needed()
-
+def find_latest_image():
     if not os.path.isdir(CAMERA_DIR):
         return None
 
@@ -241,31 +153,73 @@ def get_latest_camera_image_url():
         key=lambda f: os.path.getmtime(os.path.join(CAMERA_DIR, f))
     )
 
+    return latest
+
+
+def get_latest_camera_image_url():
+    capture_latest_image_if_needed()
+
+    latest = find_latest_image()
+
+    if latest is None:
+        return None
+
     return f"{request.host_url.rstrip('/')}/api/camera/{latest}"
 
 
-def apply_device_control(device, value):
-    global tapo_humidifier
-    if device != "humidifier":
-        return False
+def load_status_json():
+    if not os.path.exists(STATUS_FILE):
+        return {
+            "temperature": 0.0,
+            "humidity": 0.0,
+            "co2": 0,
+            "light": 0,
+            "growth_stage": "생육단계",
+            "system_status": "대기",
+            "disease_status": "정상",
+            "humidifier": False,
+            "fan": False,
+            "cooler": False,
+            "led": False,
+            "camera_image_url": get_latest_camera_image_url(),
+            "timestamp": time.time(),
+        }
 
-    if tapo_humidifier is None:
-        return False
+    with open(STATUS_FILE, "r", encoding="utf-8") as f:
+        data = json.load(f)
 
-    try:
-        asyncio.run(tapo_humidifier.apply(value))
-        print(f"[AppServer] Tapo 가습기 제어: {'ON' if value else 'OFF'}")
-        return True
-    except Exception as e:
-        print(f"[AppServer] Tapo 가습기 제어 실패: {e}")
-        return False
+    stage = data.get("growth_stage", "생육단계")
+    stage = STAGE_TO_APP.get(stage, stage)
+
+    control_status = data.get("system_status", data.get("status", "정상"))
+
+    return {
+        "temperature": float(data.get("temperature") or 0.0),
+        "humidity": float(data.get("humidity") or 0.0),
+        "co2": int(data.get("co2") or 0),
+        "light": int(data.get("light") or 0),
+        "growth_stage": stage,
+
+        "system_status": control_status,
+        "disease_status": data.get("disease_status", "정상"),
+
+        "humidifier": bool(data.get("humidifier", False)),
+        "fan": bool(data.get("fan", False)),
+        "cooler": bool(data.get("cooler", False)),
+        "led": bool(data.get("led", False)),
+
+        "camera_image_url": get_latest_camera_image_url(),
+        "timestamp": data.get("timestamp", time.time()),
+    }
 
 
 @app.route("/", methods=["GET"])
 def index():
     return jsonify({
-        "message": "Smart Mushroom App Server",
+        "message": "Smart Mushroom Status Server",
         "status": "running",
+        "source": STATUS_FILE,
+        "controller_running": controller_process is not None and controller_process.poll() is None,
     })
 
 
@@ -277,92 +231,84 @@ def camera_image(filename):
 @app.route("/api/status", methods=["GET"])
 def status():
     try:
-        sensor = read_sensors()
-
-        return jsonify({
-            "temperature": sensor["temperature"],
-            "humidity": sensor["humidity"],
-            "co2": sensor["co2"],
-            "light": sensor["light"],
-            "growth_stage": get_growth_stage(),
-            "disease_status": "정상",
-            "ai_result": "라즈베리파이 실제 센서값 수신 중",
-            "system_status": "정상",
-            "humidifier": device_state["humidifier"],
-            "fan": device_state["fan"],
-            "cooler": device_state["cooler"],
-            "led": device_state["led"],
-            "camera_image_url": get_latest_camera_image_url(),
-            "timestamp": time.time(),
-        })
+        return jsonify(load_status_json())
 
     except Exception as e:
         print("[AppServer] /api/status 오류")
         traceback.print_exc()
 
         return jsonify({
-            "temperature": last_sensor_data["temperature"],
-            "humidity": last_sensor_data["humidity"],
-            "co2": last_sensor_data["co2"],
-            "light": last_sensor_data["light"],
-            "growth_stage": get_growth_stage(),
-            "disease_status": "확인 필요",
-            "ai_result": f"서버 오류: {str(e)}",
+            "temperature": 0.0,
+            "humidity": 0.0,
+            "co2": 0,
+            "light": 0,
+            "growth_stage": "생육단계",
             "system_status": "주의",
-            "humidifier": device_state["humidifier"],
-            "fan": device_state["fan"],
-            "cooler": device_state["cooler"],
-            "led": device_state["led"],
+            "disease_status": "확인 필요",
+            "humidifier": False,
+            "fan": False,
+            "cooler": False,
+            "led": False,
             "camera_image_url": None,
             "timestamp": time.time(),
-        })
+        }), 500
 
 
 @app.route("/api/control", methods=["POST"])
 def control():
-    body = request.get_json()
+    body = request.get_json(silent=True) or {}
 
     device = body.get("device")
     value = bool(body.get("value"))
 
-    if device not in device_state:
+    if device not in ["humidifier", "fan", "led"]:
         return jsonify({
-            "result": "error",
-            "message": "unknown device",
-        }), 400
+            "result": "ok",
+            "applied": False,
+            "request": body,
+        })
 
-    success = apply_device_control(device, value)
+    manual = load_manual_control()
+    manual["manual_mode"] = True
+    manual[device] = value
+    save_manual_control(manual)
 
-    if success:
-        device_state[device] = value
+    print(f"[AppServer] 수동 제어 모드 저장: {device} = {value}")
 
     return jsonify({
         "result": "ok",
+        "manual_mode": True,
         "device": device,
-        "value": device_state[device],
-        "applied": success,
+        "value": value,
+        "applied": True,
     })
 
 
 @app.route("/api/settings", methods=["POST"])
 def settings():
-    global manual_stage
+    body = request.get_json(silent=True) or {}
 
-    body = request.get_json()
-    stage = body.get("growth_stage")
+    auto_value = body.get("auto_mode", body.get("autoMode", None))
 
-    if stage in ["발생단계", "생육단계", "수확단계"]:
-        manual_stage = stage
+    manual = load_manual_control()
 
-    print(f"[AppServer] 설정 요청 수신: {body}")
+    if auto_value is True:
+        manual["manual_mode"] = False
+        save_manual_control(manual)
+        print("[AppServer] 자동 제어 모드로 전환")
+
+    elif auto_value is False:
+        manual["manual_mode"] = True
+        save_manual_control(manual)
+        print("[AppServer] 수동 제어 모드로 전환")
 
     return jsonify({
         "result": "ok",
-        "growth_stage": manual_stage,
-        "settings": body,
+        "manual_mode": manual["manual_mode"],
+        "request": body,
     })
 
 
 if __name__ == "__main__":
-    setup_hardware()
+    setup_camera()
     app.run(host="::", port=5001)

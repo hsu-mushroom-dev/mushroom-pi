@@ -3,7 +3,7 @@
 AI 모델로 단계(발생/생육/수확)를 받아
 단계별 profile을 기준으로 모듈 제어
 """
-
+import json
 import time
 from gpiozero import OutputDevice
 from dataclasses import dataclass, field
@@ -22,6 +22,7 @@ import threading
 _STATUS_ORDER = ["정상", "주의", "위험"]
 
 STATUS_FILE = "/home/pi/mushroom/status.json"
+MANUAL_FILE = "/home/pi/mushroom/manual_control.json"
 
 class ControlStatus(Enum):
     OK = "정상"
@@ -32,6 +33,19 @@ def _escalate(current: ControlStatus, new: ControlStatus) -> ControlStatus:
     if _STATUS_ORDER.index(new.value) > _STATUS_ORDER.index(current.value):
         return new
     return current
+
+
+def load_manual_control() -> dict:
+    try:
+        with open(MANUAL_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {
+            "manual_mode": False,
+            "humidifier": False,
+            "fan": False,
+            "led": False,
+        }
 
 @dataclass
 class ActuatorState:
@@ -119,6 +133,19 @@ class MushroomController:
 
         for s in (s1, s2, s3, s4):
             status = _escalate(status, s)
+        manual = load_manual_control()
+
+        if manual.get("manual_mode", False):
+            if "humidifier" in manual:
+                actuator.humidifier = bool(manual["humidifier"])
+            if "fan" in manual:
+                actuator.fan = bool(manual["fan"])
+            if "led" in manual:
+                actuator.led = bool(manual["led"])
+
+            actions.append("수동 제어 모드 적용")
+            status = _escalate(status, ControlStatus.WARNING)
+
         return ControlResult(stage=stage, status=status,
                              actuator=actuator, alerts=alerts, actions=actions)
 
@@ -265,13 +292,39 @@ class MushroomController:
         print("[Controller]  정리 완료")
 
 
-def save_status(temp, humi, co2, lux, stage):
+def save_status(temp, humi, co2, lux, stage, result=None):
+    if result is not None:
+        system_status = result.status.value
+        humidifier = result.actuator.humidifier
+        fan = result.actuator.fan
+        led = result.actuator.led
+        alerts = result.alerts
+        actions = result.actions
+    else:
+        system_status = "정상"
+        humidifier = False
+        fan = False
+        led = False
+        alerts = []
+        actions = []
+
     status = {
         "temperature": temp,
         "humidity": humi,
         "co2": co2,
         "light": lux,
         "growth_stage": stage,
+
+        "system_status": system_status,
+        "disease_status": "정상",
+
+        "humidifier": humidifier,
+        "fan": fan,
+        "cooler": False,
+        "led": led,
+
+        "alerts": alerts,
+        "actions": actions,
         "timestamp": time.time()
     }
 
@@ -314,7 +367,8 @@ if __name__ == "__main__":
                 humi=humi,
                 co2=co2_val,
                 lux=lux,
-                stage=get_current_stage()
+                stage=get_current_stage(),
+                result=result
             )
 
             time.sleep(6)
