@@ -1,3 +1,5 @@
+import { Control } from "./Control";
+import { History } from "./History";
 import { VideoPlayer } from "../components/VideoPlayer";
 import { SensorCard } from "../components/SensorCard";
 import {
@@ -26,7 +28,14 @@ export function Home() {
 					<ForecastCard />
 				</div>
 			</div>
-			{!desktop && <DeviceSummary />}
+			{desktop ? (
+				<div className={s.dashboard}>
+					<History compact />
+					<Control compact />
+				</div>
+			) : (
+				<DeviceSummary />
+			)}
 		</div>
 	);
 }

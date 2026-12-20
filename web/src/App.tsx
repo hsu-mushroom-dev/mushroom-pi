@@ -1,3 +1,5 @@
+import { Control, ControlToast } from "./pages/Control";
+import { Login } from "./components/Login";
 import { useEffect, useState, useRef } from "react";
 import {
 	NavLink,
@@ -171,6 +173,9 @@ function Overlay({
 								"수확 예측을 불러오는 중…"}
 						</p>
 					))}
+				{(sheet === "login" || sheet === "logout") && (
+					<Login close={close} logout={sheet === "logout"} />
+				)}
 				{sheet === "access" && (
 					<>
 						<p>조작하려면 관리자 로그인이 필요해요</p>
@@ -215,6 +220,13 @@ export default function App() {
 			window.removeEventListener("farm-login", login);
 		};
 	}, []);
+	const { isSuccess, isError, reset } = control;
+	useEffect(() => {
+		if (isSuccess || isError) {
+			const id = setTimeout(reset, 4000);
+			return () => clearTimeout(id);
+		}
+	}, [isSuccess, isError, reset]);
 	const toggleEasy = () => {
 		localStorage.setItem("easy", String(!easy));
 		setEasy(!easy);
@@ -311,7 +323,9 @@ export default function App() {
 							{health.data?.collector === "stopped" && (
 								<p className={s.warning}>수집기가 멈췄어요</p>
 							)}
+							<ControlToast />
 							<Routes>
+								<Route path="/control" element={<Control />} />
 								<Route path="/" element={<Home />} />
 								<Route path="/history" element={<History />} />
 								<Route path="/video" element={<Live />} />
