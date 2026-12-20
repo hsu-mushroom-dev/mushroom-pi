@@ -59,7 +59,8 @@
 | [ ] | Pi 키 만료 비활성화 (관리 콘솔 → Machines → mushroom-pi → Disable key expiry) | 팀장 | 12/22 |
 | [ ] | 팀원 Tailscale 초대, SSH 키 등록, 접속 확인 ([02 §2](02_개발환경_구축.md#2-pi-접속)) | 전원 | 12/24 |
 | [ ] | 공유기에서 Pi IP 고정 (MAC `88-a2-9e-9f-78-c4` → `192.168.35.21`) | 팀장 | 12/24 |
-| [ ] | 팀 조직 [hsu-mushroom-dev](https://github.com/hsu-mushroom-dev)에 저장소를 만들고 Pi 코드를 이력째 올리기, 팀원 초대 ([08 §1](08_협업_규칙.md#1-저장소)) | 백엔드 | 12/31 |
+| [x] | 팀 저장소 [hsu-mushroom-dev/mushroom-pi](https://github.com/hsu-mushroom-dev/mushroom-pi)에 Pi 코드를 이력째 올리기 ([08 §1](08_협업_규칙.md#1-저장소)) | 팀장 | 12/20 |
+| [ ] | 팀원을 GitHub 조직에 초대 | 팀장 | 12/24 |
 | [ ] | `requirements.txt` 작성 ([02 §5](02_개발환경_구축.md#5-파이썬-환경)) | 백엔드 | 12/31 |
 
 ### 3. 하드웨어
