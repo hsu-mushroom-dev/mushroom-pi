@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { VitePWA } from "vite-plugin-pwa";
+import { isFontAsset } from "./src/styles/fontCache";
 export default defineConfig({
 	plugins: [
 		react(),
@@ -27,7 +28,7 @@ export default defineConfig({
 				],
 			},
 			workbox: {
-				globPatterns: ["index.html", "assets/*.{js,css,woff2}", "icon-180.png"],
+				globPatterns: ["index.html", "assets/*.{js,css}", "icon-180.png"],
 				globIgnores: [
 					"**/mockServiceWorker.js",
 					"**/farm.webp",
@@ -36,7 +37,19 @@ export default defineConfig({
 				],
 				navigateFallback: "/index.html",
 				navigateFallbackDenylist: [/^\/api(?:\/|$)/],
-				runtimeCaching: [],
+				runtimeCaching: [
+					{
+						urlPattern: isFontAsset,
+						handler: "CacheFirst",
+						options: {
+							cacheName: "pretendard-woff2",
+							expiration: {
+								maxEntries: 100,
+								maxAgeSeconds: 365 * 24 * 60 * 60,
+							},
+						},
+					},
+				],
 			},
 		}),
 	],

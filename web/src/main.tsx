@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { retry } from "./hooks/queries";
 import App from "./App";
-import "pretendard/dist/web/variable/pretendardvariable.css";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/tokens.css";
 const client = new QueryClient({
 	defaultOptions: { queries: { retry, staleTime: 4000 } },
