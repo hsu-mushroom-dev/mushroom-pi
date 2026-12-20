@@ -8,6 +8,7 @@ import {
 	useNavigate,
 } from "react-router";
 import { Home } from "./pages/Home";
+import { Live } from "./pages/Live";
 import { House, Menu, Video, ChartLine, SlidersHorizontal } from "lucide-react";
 import { Context, type Sheet } from "./hooks/farm";
 import { useStatus, useAlerts, useForecast, useHealth } from "./hooks/queries";
@@ -311,6 +312,7 @@ export default function App() {
 							)}
 							<Routes>
 								<Route path="/" element={<Home />} />
+								<Route path="/video" element={<Live />} />
 								<Route path="*" element={<Navigate to="/" replace />} />
 							</Routes>
 						</Context.Provider>
