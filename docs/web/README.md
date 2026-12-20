@@ -9,7 +9,8 @@
 
 ## 현재 상태 (2026.12.20)
 
-- 웹 앱 v1이 PR #1(`feat/web-smartfarm`)에 있다. 목업 모드로 모든 화면이 동작한다.
+- 웹 앱 v1이 PR #1로 `develop`에 병합됐다 (2026.12.20). 목업 모드로 모든 화면이 동작한다.
+- 지금 Pi와 연결하면: 센서·사진은 보이지만 `/api/status`에 `mode`가 없어 "모드 확인 중"으로 표시되고, 로그인 API가 없어 조작은 "관리자 로그인 준비 중"으로 막힌다.
 - 실행: `cd web && npm ci && npm run dev` (`.env.local`에 `VITE_USE_MOCK=true`, 목업 관리자 비밀번호 `demo`)
 - 아이콘은 `lucide-react`, 폰트는 Pretendard 동적 서브셋(필요한 글자 조각만 받음)
 - 남은 것: Pi 새 API(`/api/history`, `/api/stream`, `/api/auth/login` 등), Funnel·CORS, 실제 휴대폰 설치 확인, Vercel 배포
