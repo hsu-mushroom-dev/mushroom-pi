@@ -1,1 +1,10 @@
-.icon{display:inline-block;flex:none;width:var(--space-24);height:var(--space-24);mask-size:contain;mask-position:center;mask-repeat:no-repeat;background:currentColor}
+.icon {
+  display: inline-block;
+  flex: none;
+  width: var(--space-24);
+  height: var(--space-24);
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  background: currentColor;
+}

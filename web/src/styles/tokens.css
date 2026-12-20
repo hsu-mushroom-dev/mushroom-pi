@@ -57,35 +57,36 @@
   --color-series-light: #c89700;
   --color-selection-light: #fff1ab;
 }
-@media (prefers-color-scheme:dark) {
-:root {color-scheme:dark;
-  --color-bg: #171715;
-  --color-surface: #242422;
-  --color-text-primary: #faf8f4;
-  --color-text-secondary: #c4c0b9;
-  --color-line: #393936;
-  --color-status-ok: #85dfac;
-  --color-status-okBg: #153e2a;
-  --color-status-caution: #ffbc72;
-  --color-status-cautionBg: #50331a;
-  --color-status-danger: #ffa39d;
-  --color-status-dangerBg: #542424;
-  --color-white: #ffffff;
-  --color-black: #151513;
-  --color-brand: #ffda17;
-  --color-live: #ba3027;
-  --color-switch-off: #87847b;
-  --color-series-temperature: #ffae8b;
-  --color-band-temperature: #472f29;
-  --color-series-humidity: #82c4ff;
-  --color-band-humidity: #1d3751;
-  --color-series-co2: #c7a5ff;
-  --color-band-co2: #382b50;
-  --color-text-lightValue: #f4d258;
-  --color-onBrand: #141414;
-  --color-band-growth: #393939;
-  --color-switch-thumb: #242422;
-  --color-series-light: #ffde36;
-  --color-selection-light: #463c18;
-}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --color-bg: #171715;
+    --color-surface: #242422;
+    --color-text-primary: #faf8f4;
+    --color-text-secondary: #c4c0b9;
+    --color-line: #393936;
+    --color-status-ok: #85dfac;
+    --color-status-okBg: #153e2a;
+    --color-status-caution: #ffbc72;
+    --color-status-cautionBg: #50331a;
+    --color-status-danger: #ffa39d;
+    --color-status-dangerBg: #542424;
+    --color-white: #ffffff;
+    --color-black: #151513;
+    --color-brand: #ffda17;
+    --color-live: #ba3027;
+    --color-switch-off: #87847b;
+    --color-series-temperature: #ffae8b;
+    --color-band-temperature: #472f29;
+    --color-series-humidity: #82c4ff;
+    --color-band-humidity: #1d3751;
+    --color-series-co2: #c7a5ff;
+    --color-band-co2: #382b50;
+    --color-text-lightValue: #f4d258;
+    --color-onBrand: #141414;
+    --color-band-growth: #393939;
+    --color-switch-thumb: #242422;
+    --color-series-light: #ffde36;
+    --color-selection-light: #463c18;
+  }
 }
