@@ -1,0 +1,16 @@
+[Unit]
+Description=Mushroom controller
+StartLimitIntervalSec=0
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/mushroom
+ExecStartPre=/bin/bash /home/pi/mushroom/deploy/wait-for-clock.sh
+ExecStart=/home/pi/smartfarm/bin/python -u /home/pi/mushroom/controller.py
+Restart=always
+RestartSec=10s
+KillSignal=SIGINT
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=multi-user.target

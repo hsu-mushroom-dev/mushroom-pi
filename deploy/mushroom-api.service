@@ -1,0 +1,13 @@
+[Unit]
+Description=Mushroom API
+StartLimitIntervalSec=0
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/mushroom
+ExecStart=/home/pi/smartfarm/bin/python -u /home/pi/mushroom/app_server.py
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
