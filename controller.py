@@ -294,11 +294,11 @@ class MushroomController:
                 d.off()
  
     def cleanup(self):
-        asyncio.run(self._tapo_humidifier.cleanup())
         self.all_off()
         for d in self._devices.values():
             d.close()
         self._led.fill((0, 0, 0))
+        asyncio.run(self._tapo_humidifier.cleanup())
         print("[Controller]  정리 완료")
 
 
@@ -323,7 +323,7 @@ def save_status(temp, humi, co2, lux, stage, result=None,
     if humidifier_on is not None:
         humidifier = humidifier_on
     if not humidifier_available:
-        alerts.append("가습기 플러그 연결 안 됨")
+        alerts.insert(0, "가습기 플러그 연결 안 됨")
 
     status = {
         "temperature": temp,

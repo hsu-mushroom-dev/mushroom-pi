@@ -14,6 +14,7 @@ from unittest import mock
 class FakeDevice:
     def __init__(self):
         self.calls, self.fail = [], False
+        self.device_on = False
 
     async def _do(self, name):
         if self.fail:
@@ -22,9 +23,15 @@ class FakeDevice:
 
     async def on(self):
         await self._do("on")
+        self.device_on = True
 
     async def off(self):
         await self._do("off")
+        self.device_on = False
+
+    async def get_device_info(self):
+        await self._do("조회")
+        return types.SimpleNamespace(device_on=self.device_on)
 
 
 class FakeNetwork:
@@ -40,7 +47,7 @@ class FakeClient:
         if FakeNetwork.mode == "refused":
             raise OSError("unreachable")
         if FakeNetwork.mode == "hang":
-            await asyncio.sleep(60)
+            await asyncio.Future()
         return FakeNetwork.device
 
 
@@ -51,6 +58,10 @@ def fake(name, **attrs):
 
 
 FAKES = {
+    "flask": fake("flask", Flask=mock.Mock(return_value=types.SimpleNamespace(
+        route=lambda *args, **kwargs: lambda func: func)),
+        jsonify=lambda data: data, request=None, send_from_directory=None),
+    "camera.capture": fake("camera.capture", CameraCapture=None),
     "tapo": fake("tapo", ApiClient=FakeClient),
     "dotenv": fake("dotenv", load_dotenv=lambda: None),
     "gpiozero": fake("gpiozero", OutputDevice=mock.MagicMock()),
@@ -64,6 +75,7 @@ FAKES = {
 }
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 with mock.patch.dict(sys.modules, FAKES):
+    import app_server
     import controller
     import tapo_plug
 
@@ -98,7 +110,7 @@ class TapoOptionalTest(unittest.TestCase):
 
     def test_silent_plug_times_out(self):
         FakeNetwork.mode = "hang"
-        with mock.patch.object(tapo_plug, "TIMEOUT_SEC", 0.05):
+        with mock.patch.object(tapo_plug, "TIMEOUT_SEC", 0):
             self.ctrl.setup()
         self.assertFalse(self.ctrl.humidifier_available)
 
@@ -124,18 +136,118 @@ class TapoOptionalTest(unittest.TestCase):
         self.apply(True)
         self.assertTrue(self.ctrl.humidifier_on)
 
+    def test_cleanup_reconnects_after_failed_off(self):
+        self.ctrl.setup()
+        self.apply(True)
+        FakeNetwork.device.fail = True
+        self.apply(False)
+        FakeNetwork.device = FakeDevice()
+        self.ctrl.cleanup()
+        self.assertEqual(FakeNetwork.device.calls, ["off"])
+
+    def test_cleanup_after_on_timeout_warns_if_reconnect_fails(self):
+        self.ctrl.setup()
+        with mock.patch.object(FakeNetwork.device, "on", side_effect=asyncio.TimeoutError):
+            self.apply(True, fan=True)
+        FakeNetwork.mode = "refused"
+        fan = self.ctrl._devices["fan"]
+        fan.reset_mock()
+        with mock.patch("builtins.print") as output:
+            self.ctrl.cleanup()
+        self.assertIn("가습기가 켜져 있을 수", str(output.call_args_list))
+        fan.off.assert_called_once()
+        self.ctrl._led.fill.assert_called_with((0, 0, 0))
+
+    def test_cleanup_skips_network_when_off(self):
+        self.ctrl.setup()
+        self.apply(True)
+        self.apply(False)
+        self.clock += 60
+        with mock.patch.object(FakeClient, "p110") as connect:
+            self.ctrl.cleanup()
+        connect.assert_not_called()
+        self.assertEqual(FakeNetwork.device.calls, ["off", "on", "off"])
+
+    def test_checks_every_thirty_seconds_and_corrects_external_changes(self):
+        self.ctrl.setup()
+        device = FakeNetwork.device
+        device.device_on = True
+        for _ in range(4):
+            self.clock += 6
+            self.apply(False)
+        self.assertEqual(device.calls, ["off"])
+        self.clock += 6
+        self.apply(False)
+        self.assertEqual(device.calls, ["off", "조회", "off"])
+        self.apply(True)
+        device.device_on = False
+        self.clock += 30
+        self.apply(True)
+        self.assertEqual(device.calls[-2:], ["조회", "on"])
+        self.assertTrue(device.device_on)
+        self.clock += 30
+        self.apply(True)
+        self.apply(True)
+        self.assertEqual(device.calls[-2:], ["on", "조회"])
+
+    def test_query_timeout_disconnects_and_cleanup_retries(self):
+        self.ctrl.setup()
+        self.apply(True)
+        self.clock += 30
+        with mock.patch.object(tapo_plug, "TIMEOUT_SEC", 0):
+            self.apply(True, fan=True)
+        self.assertFalse(self.ctrl.humidifier_available)
+        self.ctrl.cleanup()
+        self.assertFalse(FakeNetwork.device.device_on)
+
     def test_status_reports_real_state(self):
         result = controller.ControlResult("생육단계", controller.ControlStatus.OK,
                                           controller.ActuatorState(humidifier=True))
+        result.alerts = ["온도", "습도", "조도"]
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "status.json")
             with mock.patch.object(controller, "STATUS_FILE", path):
                 controller.save_status(20, 90, 900, 0, "생육단계", result, False, False)
+            with mock.patch.object(app_server, "STATUS_FILE", path), \
+                    mock.patch.object(app_server, "get_latest_camera_image_url", return_value=None):
+                response = app_server.status()
+            self.assertIs(response["humidifier_available"], False)
+            self.assertEqual(response["status_reasons"], ["가습기 플러그 연결 안 됨", "온도", "습도"])
             with open(path, encoding="utf-8") as f:
                 status = json.load(f)
         self.assertFalse(status["humidifier"])
         self.assertFalse(status["humidifier_available"])
         self.assertIn("가습기 플러그 연결 안 됨", status["alerts"])
+
+    def test_status_keeps_late_plug_alert_from_old_controller(self):
+        data = {"alerts": ["온도", "습도", "조도", "가습기 플러그 연결 안 됨"],
+                "humidifier_available": False}
+        with mock.patch.object(app_server.os.path, "exists", return_value=True), \
+                mock.patch("builtins.open", mock.mock_open(read_data=json.dumps(data))), \
+                mock.patch.object(app_server, "get_latest_camera_image_url", return_value=None):
+            response = app_server.status()
+        self.assertEqual(response["status_reasons"], ["온도", "습도", "가습기 플러그 연결 안 됨"])
+
+    def test_status_defaults_for_missing_old_and_broken_files(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(app_server, "STATUS_FILE", os.path.join(d, "status.json")), \
+                mock.patch.object(app_server, "get_latest_camera_image_url", return_value=None):
+            missing = app_server.status()
+            self.assertEqual(missing["system_status"], "대기")
+            self.assertIs(missing["humidifier_available"], False)
+            self.assertEqual(missing["status_reasons"], [])
+            with open(app_server.STATUS_FILE, "w", encoding="utf-8") as f:
+                json.dump({"growth_stage": "수확"}, f)
+            old = app_server.status()
+            self.assertEqual(old["growth_stage"], "수확단계")
+            self.assertIs(old["humidifier_available"], True)
+            self.assertEqual(old["status_reasons"], [])
+            with mock.patch("builtins.open", side_effect=OSError), \
+                    mock.patch.object(app_server.traceback, "print_exc"):
+                broken, code = app_server.status()
+            self.assertEqual(code, 500)
+            self.assertIs(broken["humidifier_available"], False)
+            self.assertEqual(broken["status_reasons"], [])
 
 
 if __name__ == "__main__":

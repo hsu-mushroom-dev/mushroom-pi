@@ -16,6 +16,7 @@ load_dotenv()
 
 TIMEOUT_SEC = 5     # 플러그 응답을 기다리는 최대 시간 (제어 주기 6초보다 짧게)
 RETRY_SEC   = 60    # 연결 실패 후 다시 시도하는 간격
+CHECK_SEC   = 30    # 실제 전원 상태 조회 간격
 
 class TapoHumidifier:
     #.env에서 계정 정보 읽어오기
@@ -25,6 +26,8 @@ class TapoHumidifier:
         self._ip         = os.getenv("DEVICE_IP")
         self._device     = None
         self._is_on      = False
+        self._may_be_on  = False
+        self._next_check = 0.0
         self._next_retry = 0.0
 
     #플러그에 연결되어 있는지
@@ -39,6 +42,7 @@ class TapoHumidifier:
 
     #연결 실패 처리: 잠시 뒤 다시 시도
     def _lost(self, error: Exception) -> None:
+        self._may_be_on  = self._may_be_on or self._is_on
         self._device     = None
         self._is_on      = False
         self._next_retry = time.monotonic() + RETRY_SEC
@@ -47,6 +51,7 @@ class TapoHumidifier:
     async def _connect(self):
         client = ApiClient(self._email, self._password)
         device = await client.p110(self._ip)
+        self._may_be_on = True
         await device.off()
         return device
 
@@ -58,6 +63,8 @@ class TapoHumidifier:
             self._lost(e)
             return False
         self._is_on = False
+        self._may_be_on = False
+        self._next_check = time.monotonic() + CHECK_SEC
         print("tapo 초기화")
         return True
 
@@ -66,18 +73,32 @@ class TapoHumidifier:
         if not self.available:
             if time.monotonic() < self._next_retry or not await self.setup():
                 return
-        if should_on == self._is_on:
-            return
         try:
+            if should_on == self._is_on:
+                if time.monotonic() < self._next_check:
+                    return
+                info = await asyncio.wait_for(self._device.get_device_info(), TIMEOUT_SEC)
+                self._is_on = info.device_on
+                self._next_check = time.monotonic() + CHECK_SEC
+                if should_on == self._is_on:
+                    return
+            # 응답이 없어도 켜기 명령이 전달됐을 수 있다.
+            self._may_be_on = True
             command = self._device.on() if should_on else self._device.off()
             await asyncio.wait_for(command, TIMEOUT_SEC)
         except Exception as e:
             self._lost(e)
             return
         self._is_on = should_on
+        self._may_be_on = False
+        self._next_check = time.monotonic() + CHECK_SEC
         print("가습기 ON" if should_on else "가습기 OFF")
 
     async def cleanup(self):
-        if self.available:
+        if self.is_on:
             await self.apply(False)
+        # 재시도 간격을 무시하고 재연결과 끄기를 한 번에 시도한다.
+        if self._may_be_on and not await self.setup():
+            print("[TapoHumidifier] 끄기 실패: 가습기가 켜져 있을 수 있습니다.")
+            return
         print("[TapoHumidifier] 정리 완료")
