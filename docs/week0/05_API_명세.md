@@ -172,6 +172,8 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
 
 모든 `/api` 응답은 오류까지 `Cache-Control: no-store`, `Vary: Origin`을 포함합니다. OPTIONS는 인증 없이 GET·POST 및 Authorization·Content-Type을 허용합니다. 와일드카드와 쿠키 인증은 지원하지 않습니다.
 
+수집 DB가 아직 없으면 기록과 사진은 빈 목록으로, 생육은 활성 주기 없음으로 처리합니다. 기존 DB 읽기 오류는 503입니다.
+
 ### 엔드포인트
 
 | 메서드 | 경로 | 권한 | 스프린트 |
@@ -218,9 +220,15 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
   "sensors": { "dht11": "ok", "mhz14a": "ok", "cds": "fail" }, "camera": "ok" }
 ```
 
+- `last_sensor_t`, `last_image_t`는 미래 기록을 제외한 최신 Unix 초이며 기록이 없으면 `null`입니다. DB가 없거나 잠겨 읽을 수 없거나 비어 있어도 HTTP 200으로 두 시각은 `null`, 수집기는 `stopped`, 센서와 카메라는 `fail`을 반환합니다.
+- 마지막 센서 기록이 90초 이내면 `running`, 그 외에는 `stopped`이며 모든 센서를 `fail`로 표시합니다.
+- 수집 중에는 최근 5분(경계 포함)에 센서별 유효값이 한 번이라도 있으면 `ok`, 모두 NULL이면 `fail`입니다. DHT11은 같은 행에 온도와 습도가 모두 있어야 합니다.
+- 조도 센서(CDS)는 분리해도 0으로 읽힐 수 있어 실제 어둠과 구분할 수 없습니다. 0은 유효값입니다.
+- 카메라는 5분 촬영 주기를 고려해 마지막 사진 기록이 11분 이내면 `ok`, 그 외에는 `fail`입니다.
+
 ### GET `/api/history?from=&to=&step=`
 
-`step`(초)을 생략하면 서버가 **1,000점 이하**가 되게 정합니다. 구간 평균값을 돌려줍니다.
+필수 정수 초 범위 [from, to)에서 from=0은 첫 기록부터입니다. 양의 정수 step은 생략하거나 너무 작으면 1,000점 이하가 되도록 조정하며 실제 값을 반환합니다. t는 구간 시작입니다. 센서별로 NULL을 제외하고 평균을 내며 전부 NULL이면 null입니다. 기록 사이의 연속 빈 구간은 첫 칸에만 전체 null 점을 둡니다. 잘못된 조회 인자는 400과 `{"error":"..."}`를 반환합니다.
 
 ```json
 { "from": 1799562000, "to": 1799648400, "step": 300,
@@ -229,17 +237,19 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
 
 ### GET `/api/stream`
 
-`multipart/x-mixed-replace` MJPEG, 5fps 내외, 1280×720 이하. 웹에서는 `<img src>`로 표시합니다. 동시 시청자가 많으면 해상도를 낮출 수 있습니다.
+`multipart/x-mixed-replace` MJPEG, 약 5fps, 1280×720 이하. 같은 사용자로 실행하는 controller와 서버가 /dev/shm에서 시청 중에만 영상을 공유합니다. 카메라 미응답 또는 서버 프로세스당 8명 초과 시 503입니다. 마지막 프레임이 2초를 넘으면 연결을 종료합니다.
 
 ### GET `/api/images?limit=50&before=`
 
-5분 간격 촬영 사진 목록 (최신순).
+실제 파일이 있는 사진만 최신순으로 반환합니다. limit 기본 50, 최대 100입니다. 같은 초에는 id 오름차순으로 1µs씩 더해 t를 구분합니다. 다음 사진이 있으면 마지막 t를 next_before로 반환하고 없으면 null입니다. 다음 요청에 이 값을 그대로 before로 보내면 그보다 이전 사진만 반환합니다.
 
 ```json
 { "images": [ { "t": 1799648100, "url": "https://.../api/camera/20270112_141500.jpg" } ], "next_before": 1799633100 }
 ```
 
 ### GET `/api/growth`
+
+활성 재배 주기가 없으면 404와 `{"error":"..."}`를 반환합니다. 분석 전에는 points가 빈 배열입니다. 아래는 분석 후 예시입니다.
 
 ```json
 { "batch": { "id": 1, "name": "1주기", "start_t": 1799366400 },

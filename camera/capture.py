@@ -7,6 +7,7 @@ from threading import Event, Thread
 import time
 
 from ai import predictor
+from camera.stream import broadcast
 import mushroom_db as db
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +91,7 @@ class CameraCapture:
         self.next_due = None
         self.workers = [Thread(target=target, daemon=True)
                         for target in (self.read_loop, self.save_loop)]
+        self.workers.append(Thread(target=broadcast, args=(self,), daemon=True))
 
     def start(self):
         try:
