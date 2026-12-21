@@ -75,7 +75,9 @@ export function SensorCard({
 			</div>
 			<span>
 				{offline
-					? `${time(snap.timestamp)} 기준`
+					? snap.timestamp > 0
+						? `${time(snap.timestamp)} 기준`
+						: "측정 기록 없음"
 					: n === null
 						? "센서 확인 필요"
 						: large && flag

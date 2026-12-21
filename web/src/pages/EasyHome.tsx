@@ -27,7 +27,8 @@ export function EasyHome() {
 					{level}
 				</button>
 				<button type="button" onClick={() => open("targets")}>
-					{status.growth_stage} · {elapsed(status.timestamp, at)}
+					{status.growth_stage}
+					{status.timestamp > 0 && ` · ${elapsed(status.timestamp, at)}`}
 				</button>
 			</div>
 			{metrics.map((metric) => (
