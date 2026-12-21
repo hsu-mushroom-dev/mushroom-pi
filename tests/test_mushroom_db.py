@@ -79,6 +79,7 @@ class DatabaseTest(unittest.TestCase):
         co2.read.side_effect = read_co2
         manual = dict(manual_mode=True, fan=True, humidifier=True, led=True)
         with mock.patch.object(db, "time", SimpleNamespace(monotonic=lambda: self.clock)), \
+                mock.patch("alerts.time", SimpleNamespace(monotonic=lambda: self.clock)), \
                 mock.patch.object(controller, "get_current_stage", return_value="생육"), \
                 mock.patch.object(controller, "SensorData", side_effect=lambda **kw:
                                   SimpleNamespace(timestamp=1767225600 + self.clock, **kw)), \
@@ -102,6 +103,8 @@ class DatabaseTest(unittest.TestCase):
                        fan, led, humidifier, manual_mode, stage, control_status
                 FROM sensor_log ORDER BY id
             """).fetchall()
+            alerts = conn.execute("SELECT type, count(*) FROM alert_log GROUP BY type").fetchall()
+        self.assertEqual(dict(alerts), {"sensor_fail": 3, "camera_fail": 1})
         self.assertEqual(loops, 538)
         self.assertEqual(len(rows), 120)
         self.assertEqual(rows[0], ("2026-01-01T09:00:00+09:00", None, None, None,

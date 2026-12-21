@@ -101,6 +101,25 @@ def images(db, args, url_for_path):
     return dict(images=items, next_before=None)
 
 
+def alerts(db, args):
+    limit = min(100, number(args.get("limit", "50")))
+    if not limit:
+        raise ValueError("limit은 양수여야 합니다")
+    if db is None or not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alert_log'"
+    ).fetchone():
+        return {"alerts": []}
+    rows = db.execute("""
+        SELECT id, ts, level, type, message, action, resolved_at
+        FROM alert_log ORDER BY ts DESC, id DESC LIMIT ?
+    """, (limit,))
+    return {"alerts": [
+        dict(id=key, t=seconds(ts), level=level, type=kind, message=message,
+             action=action, resolved_t=seconds(end) if end else None)
+        for key, ts, level, kind, message, action, end in rows
+    ]}
+
+
 def growth(db, now):
     ts = now.isoformat()
     row = None
@@ -141,6 +160,10 @@ def register(app, root, image_name):
                 return request.host_url + "api/camera/" + name
 
         return query(images, request.args, url)
+
+    @app.route("/api/alerts")
+    def get_alerts():
+        return query(alerts, request.args)
 
     @app.route("/api/growth")
     def get_growth():

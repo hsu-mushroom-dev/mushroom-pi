@@ -37,6 +37,11 @@ SCHEMA = {
         id INTEGER PRIMARY KEY, batch_id INTEGER REFERENCES batch(id),
         ts TEXT NOT NULL, type TEXT NOT NULL, detail TEXT, author TEXT
     )""",
+    "alert_log": """CREATE TABLE alert_log (
+        id INTEGER PRIMARY KEY, batch_id INTEGER REFERENCES batch(id),
+        ts TEXT NOT NULL, level TEXT NOT NULL, type TEXT NOT NULL,
+        message TEXT NOT NULL, action TEXT NOT NULL, resolved_at TEXT
+    )""",
     "idx_sensor_ts": "CREATE INDEX idx_sensor_ts ON sensor_log(ts)",
     "idx_image_ts": "CREATE INDEX idx_image_ts ON image_log(ts)",
 }

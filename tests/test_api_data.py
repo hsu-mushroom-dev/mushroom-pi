@@ -84,8 +84,10 @@ class DataTest(unittest.TestCase):
                 self.assertEqual(client.get("/api/history?from=-1&to=10").status_code, 400)
                 self.assertEqual(client.get("/api/growth").status_code, 404)
                 self.assertEqual(client.get("/api/images").json["images"], [])
+                self.assertEqual(client.get("/api/alerts").json, {"alerts": []})
                 self.assertFalse((self.root / "empty").exists())
-            for route in ("history?from=0&to=NaN", "images?limit=0", "images?before=-1"):
+            for route in ("history?from=0&to=NaN", "images?limit=0", "images?before=-1",
+                          "alerts?limit=0"):
                 response = client.get("/api/" + route)
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("error", response.json)

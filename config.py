@@ -17,6 +17,9 @@ class CdSConfig:
 class CO2Config:
     CO2_PORT = "/dev/ttyAMA0"
 
+TEMP_DANGER_MARGIN = 3
+HUMI_DANGER_MARGIN = 10
+
 MUSHROOM_PROFILES = {
    "느타리":{
       "발생":{
