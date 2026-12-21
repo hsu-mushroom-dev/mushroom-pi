@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 from sensor.sensor_data import SensorData
+from mushroom_db import SensorLogger
 from config  import MUSHROOM_PROFILES, PinConfig, RELAY_ACTIVE_LOW
 import board 
 import neopixel
@@ -67,6 +68,7 @@ class ControlResult:
     alerts    : list[str] = field(default_factory=list)
     actions   : list[str] = field(default_factory=list)
     timestamp : float     = field(default_factory=time.time)
+    manual_mode: bool = False
 
     def print_report(self):
         print(f"\n{'-'*50}")
@@ -87,16 +89,12 @@ class MushroomController:
         self._mushroom_name    = mushroom
         self.use_gpio          = use_gpio
         self._devices          = {}
+        self._led_on = None
         self._fan_on = False
         self._fan_last_switch = 0
         self._fan_min_interval = 0
         self._tapo_humidifier = TapoHumidifier()
     
-    #AI predictor가 판단한 단계 반환
-    def _current_profile(self) -> dict:
-        stage = get_current_stage()
-        return self._mushroom_profile[stage]
-
     #현재 단계
     def _current_stage_name(self) -> str:
         return get_current_stage()
@@ -119,8 +117,8 @@ class MushroomController:
 
     #센서 데이터 통합 판단
     def evaluate(self, data: SensorData) -> ControlResult:
-        p        = self._current_profile()
         stage    = self._current_stage_name()
+        p        = self._mushroom_profile[stage]
         actuator = ActuatorState()
         alerts   = []
         actions  = []
@@ -148,6 +146,7 @@ class MushroomController:
             status = _escalate(status, ControlStatus.WARNING)
 
         return ControlResult(stage=stage, status=status,
+                             manual_mode=bool(manual.get("manual_mode", False)),
                              actuator=actuator, alerts=alerts, actions=actions)
 
     #온도
@@ -271,12 +270,20 @@ class MushroomController:
             self._devices["fan"].on()
         else:
             self._devices["fan"].off()
-        if actuator.led:
-            self._led.fill((0,40,0))
-        else:
-            self._led.fill((0,0,0))
+        color = (0,40,0) if actuator.led else (0,0,0)
+        self._led.fill(color)
+        self._led_on = any(color)
             
         asyncio.run(self._tapo_humidifier.apply(actuator.humidifier))
+
+    def record_sensors(self, logger, data, result):
+        try:
+            fan = self._devices["fan"].value if self.use_gpio else None
+        except Exception as exc:
+            print(f"[fan] 출력 상태 조회 실패: {exc}")
+            fan = None
+        humidifier = self.humidifier_on if self.humidifier_available else None
+        logger.record(data, result, fan, self._led_on, humidifier)
 
     #가습기 플러그 연결 여부와 실제 전원 상태
     @property
@@ -348,7 +355,62 @@ def save_status(temp, humi, co2, lux, stage, result=None,
 
     with open(STATUS_FILE, "w", encoding="utf-8") as f:
         json.dump(status, f, ensure_ascii=False, indent=2)
-#테스트
+def read_sensor(sensor, failure):
+    try:
+        return sensor.read()
+    except Exception as exc:
+        print(f"[{type(sensor).__name__}] 읽기 실패: {exc}")
+        return failure
+
+
+def control_loop(ctrl, dht, cds, co2, logger):
+    while True:
+        temp, humi = read_sensor(dht, (None, None))
+        lux, raw = read_sensor(cds, (None, None))
+        co2_val = read_sensor(co2, None)
+        data = SensorData(temperature=temp, humidity=humi, lux=lux, lux_raw=raw, co2=co2_val)
+        result = ctrl.evaluate(data)
+        result.print_report()
+        ctrl.apply(result.actuator)
+        ctrl.record_sensors(logger, data, result)
+        try:
+            save_status(
+                temp=temp,
+                humi=humi,
+                co2=co2_val,
+                lux=lux,
+                stage=get_current_stage(),
+                result=result,
+                humidifier_on=ctrl.humidifier_on,
+                humidifier_available=ctrl.humidifier_available
+            )
+        except OSError as exc:
+            print(f"[status] 저장 실패: {exc}")
+        time.sleep(6)
+
+
+def run_controller(ctrl, dht, cds, co2):
+    sensors = (("dht", dht), ("cds", cds), ("co2", co2))
+    try:
+        for name, sensor in sensors:
+            try:
+                sensor.setup()
+            except Exception as exc:
+                print(f"[{name}] 초기화 실패: {exc}")
+
+        print("시작")
+        control_loop(ctrl, dht, cds, co2, SensorLogger())
+    except KeyboardInterrupt:
+        print("\n종료")
+    finally:
+        for name, sensor in sensors:
+            try:
+                sensor.cleanup()
+            except Exception as exc:
+                print(f"[{name}] 정리 실패: {exc}")
+        ctrl.cleanup()
+
+
 if __name__ == "__main__":
     from sensor.DHT11 import DHT11Sensor
     from sensor.CDS   import CdSSensor
@@ -365,39 +427,4 @@ if __name__ == "__main__":
     cds = CdSSensor()
     co2 = MHZ14ASensor()
 
-    dht.setup()
-    cds.setup()
-    co2.setup()
-    
-    print("시작")
-    try:
-        while True:
-            temp, humi = dht.read()
-            lux, raw   = cds.read()
-            co2_val    = co2.read()
-            data   = SensorData(temperature=temp, humidity=humi, lux=lux, lux_raw=raw,co2=co2_val)
-            result = ctrl.evaluate(data)
-            result.print_report()
-            ctrl.apply(result.actuator)
-
-            save_status(
-                temp=temp,
-                humi=humi,
-                co2=co2_val,
-                lux=lux,
-                stage=get_current_stage(),
-                result=result,
-                humidifier_on=ctrl.humidifier_on,
-                humidifier_available=ctrl.humidifier_available
-            )
-
-            time.sleep(6)
-
-    except KeyboardInterrupt:
-        print("\n종료")
-    finally:
-        dht.cleanup()
-        cds.cleanup()
-        co2.cleanup()
-        ctrl.cleanup()
-        
+    run_controller(ctrl, dht, cds, co2)
