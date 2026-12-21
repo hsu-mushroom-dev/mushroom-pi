@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { VideoPlayer } from "../components/VideoPlayer";
 import { useImages } from "../hooks/queries";
-import { photoUrl } from "../api/client";
+import { mock, photoUrl } from "../api/client";
+import { DemoNotice } from "../components/DemoNotice";
 import { day, time, dateKey } from "../domain/format";
 import s from "../styles/live.module.css";
 export function Live() {
@@ -57,6 +58,7 @@ export function Live() {
 				</button>
 			)}
 			<dialog ref={dialog} className={s.photo}>
+				{mock && <DemoNotice />}
 				{photo && (
 					<>
 						<img src={photoUrl(photo.url)} alt="촬영 사진 확대" />

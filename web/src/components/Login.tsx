@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { ApiError } from "../api/client";
+import { ApiError, mock } from "../api/client";
 import s from "../styles/app.module.css";
 import c from "../styles/control.module.css";
 export function Login({
@@ -57,9 +57,11 @@ export function Login({
 			) : (
 				<p>장치를 조작하려면 비밀번호를 입력하세요.</p>
 			)}
+			{mock && <p id="demo-password">체험용 비밀번호: demo</p>}
 			<input
 				className={c.password}
 				aria-label="비밀번호"
+				aria-describedby={mock ? "demo-password" : undefined}
 				aria-invalid={!!error}
 				type="password"
 				name="password"
