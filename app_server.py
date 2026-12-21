@@ -176,6 +176,8 @@ def load_status_json():
             "light": 0,
             "growth_stage": "생육단계",
             "system_status": "대기",
+            "humidifier_available": False,
+            "status_reasons": [],
             "disease_status": "정상",
             "humidifier": False,
             "fan": False,
@@ -192,6 +194,12 @@ def load_status_json():
     stage = STAGE_TO_APP.get(stage, stage)
 
     control_status = data.get("system_status", data.get("status", "정상"))
+    alerts = data.get("alerts", [])
+    reasons = [a for a in alerts if isinstance(a, str)] if isinstance(alerts, list) else []
+    # 이전 파일에서는 플러그 경고가 마지막에 있을 수 있다.
+    plug_alert = "가습기 플러그 연결 안 됨"
+    if plug_alert in reasons and plug_alert not in reasons[:3]:
+        reasons[2] = plug_alert
 
     return {
         "temperature": float(data.get("temperature") or 0.0),
@@ -201,6 +209,8 @@ def load_status_json():
         "growth_stage": stage,
 
         "system_status": control_status,
+        "humidifier_available": bool(data.get("humidifier_available", True)),
+        "status_reasons": reasons[:3],
         "disease_status": data.get("disease_status", "정상"),
 
         "humidifier": bool(data.get("humidifier", False)),
@@ -244,6 +254,8 @@ def status():
             "light": 0,
             "growth_stage": "생육단계",
             "system_status": "주의",
+            "humidifier_available": False,
+            "status_reasons": [],
             "disease_status": "확인 필요",
             "humidifier": False,
             "fan": False,
