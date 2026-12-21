@@ -1,14 +1,21 @@
 """
 Tapo 플러그(P110)을 통해 가습기 전원 제어
 .env에서 IP/비밀번호/계정 읽어옴
+
+플러그에 연결할 수 없어도 예외를 밖으로 던지지 않는다.
+나머지 제어(센서, 환기팬, LED)는 계속 동작하고, 일정 간격으로 다시 연결한다.
 """
 
 import asyncio
 import os
+import time
 from dotenv import load_dotenv
 from tapo import ApiClient
 
 load_dotenv()
+
+TIMEOUT_SEC = 5     # 플러그 응답을 기다리는 최대 시간 (제어 주기 6초보다 짧게)
+RETRY_SEC   = 60    # 연결 실패 후 다시 시도하는 간격
 
 class TapoHumidifier:
     #.env에서 계정 정보 읽어오기
@@ -18,35 +25,59 @@ class TapoHumidifier:
         self._ip         = os.getenv("DEVICE_IP")
         self._device     = None
         self._is_on      = False
+        self._next_retry = 0.0
 
-    #Tapo API 초기화 및 연결
-    async def setup(self):
+    #플러그에 연결되어 있는지
+    @property
+    def available(self) -> bool:
+        return self._device is not None
+
+    #플러그가 실제로 켜져 있는지 (연결이 끊기면 False)
+    @property
+    def is_on(self) -> bool:
+        return self.available and self._is_on
+
+    #연결 실패 처리: 잠시 뒤 다시 시도
+    def _lost(self, error: Exception) -> None:
+        self._device     = None
+        self._is_on      = False
+        self._next_retry = time.monotonic() + RETRY_SEC
+        print(f"[TapoHumidifier] 플러그 연결 실패 ({type(error).__name__}), {RETRY_SEC}초 뒤 재시도")
+
+    async def _connect(self):
         client = ApiClient(self._email, self._password)
-        self._device = await client.p110(self._ip)
-        await self._device.off()
+        device = await client.p110(self._ip)
+        await device.off()
+        return device
+
+    #Tapo API 초기화 및 연결. 성공하면 True
+    async def setup(self) -> bool:
+        try:
+            self._device = await asyncio.wait_for(self._connect(), TIMEOUT_SEC)
+        except Exception as e:
+            self._lost(e)
+            return False
+        self._is_on = False
         print("tapo 초기화")
+        return True
 
-    #플러그 ON
-    async def turn_on(self):
-        if not self._is_on:
-            await self._device.on()
-            self._is_on = True
-            print("가습기 ON")
-
-    #플러그 OFF
-    async def turn_off(self):
-        if self._is_on:
-            await self._device.off()
-            self._is_on = False
-            print("가습기 OFF")
-
-    async def apply(self, should_on: bool):
-        if should_on:
-            await self.turn_on()
-        else:
-            await self.turn_off()
+    #플러그 ON/OFF. 상태가 바뀔 때만 명령을 보낸다
+    async def apply(self, should_on: bool) -> None:
+        if not self.available:
+            if time.monotonic() < self._next_retry or not await self.setup():
+                return
+        if should_on == self._is_on:
+            return
+        try:
+            command = self._device.on() if should_on else self._device.off()
+            await asyncio.wait_for(command, TIMEOUT_SEC)
+        except Exception as e:
+            self._lost(e)
+            return
+        self._is_on = should_on
+        print("가습기 ON" if should_on else "가습기 OFF")
 
     async def cleanup(self):
-        await self.turn_off()
+        if self.available:
+            await self.apply(False)
         print("[TapoHumidifier] 정리 완료")
-        

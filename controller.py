@@ -113,6 +113,7 @@ class MushroomController:
             brightness=0.15,
             auto_write=True 
         )
+        # 플러그가 없어도 계속 진행한다 (tapo_plug.py가 주기적으로 재시도)
         asyncio.run(self._tapo_humidifier.setup())
         print(f"[Controller] 초기화 완료 ({self._mushroom_name})")
 
@@ -277,6 +278,15 @@ class MushroomController:
             
         asyncio.run(self._tapo_humidifier.apply(actuator.humidifier))
 
+    #가습기 플러그 연결 여부와 실제 전원 상태
+    @property
+    def humidifier_available(self) -> bool:
+        return self._tapo_humidifier.available
+
+    @property
+    def humidifier_on(self) -> bool:
+        return self._tapo_humidifier.is_on
+
     #전체 OFF
     def all_off(self):
         if self.use_gpio:
@@ -292,13 +302,14 @@ class MushroomController:
         print("[Controller]  정리 완료")
 
 
-def save_status(temp, humi, co2, lux, stage, result=None):
+def save_status(temp, humi, co2, lux, stage, result=None,
+                humidifier_on=None, humidifier_available=True):
     if result is not None:
         system_status = result.status.value
         humidifier = result.actuator.humidifier
         fan = result.actuator.fan
         led = result.actuator.led
-        alerts = result.alerts
+        alerts = list(result.alerts)
         actions = result.actions
     else:
         system_status = "정상"
@@ -307,6 +318,12 @@ def save_status(temp, humi, co2, lux, stage, result=None):
         led = False
         alerts = []
         actions = []
+
+    # 요청한 값이 아니라 플러그의 실제 상태를 알린다
+    if humidifier_on is not None:
+        humidifier = humidifier_on
+    if not humidifier_available:
+        alerts.append("가습기 플러그 연결 안 됨")
 
     status = {
         "temperature": temp,
@@ -319,6 +336,7 @@ def save_status(temp, humi, co2, lux, stage, result=None):
         "disease_status": "정상",
 
         "humidifier": humidifier,
+        "humidifier_available": humidifier_available,
         "fan": fan,
         "cooler": False,
         "led": led,
@@ -368,7 +386,9 @@ if __name__ == "__main__":
                 co2=co2_val,
                 lux=lux,
                 stage=get_current_stage(),
-                result=result
+                result=result,
+                humidifier_on=ctrl.humidifier_on,
+                humidifier_available=ctrl.humidifier_available
             )
 
             time.sleep(6)
