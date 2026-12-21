@@ -31,19 +31,19 @@ class StageTest(unittest.TestCase):
 
     def test_votes(self):
         vote = StageVote()
-        for score in (None, 69.9, 70, 70):
+        for score in (None, 49.9, 50, 50):
             self.assertEqual(vote.add("수확", score), "발생")
-        self.assertEqual(vote.add("수확", 70), "수확")
+        self.assertEqual(vote.add("수확", 50), "수확")
         for stage in ("생육", "발생", "생육", "발생", "수확"):
             self.assertEqual(vote.add(stage, 90), "수확")
         self.assertEqual(vote.add("발생", 90), "발생")
-        for score in (90, 90, 60, 60, 60, 90):
+        for score in (90, 90, 49, 49, 49, 90):
             self.assertEqual(vote.add("생육", score), "발생")
 
     def test_restore_and_start_before_workers(self):
         db.register_batch("a", "2026-12-01")
         for offset in (-5, -15, -10):
-            self.photo(offset)
+            self.photo(offset, score=50)
         self.photo(0, "생육")
         self.photo(5, "생육")
         self.photo(10, "생육")
@@ -70,7 +70,7 @@ class StageTest(unittest.TestCase):
         db.register_batch("a", "2026-12-01")
         self.photo(-20)
         self.photo(-15, dark=True)
-        self.photo(-10, score=69)
+        self.photo(-10, score=49.9)
         self.photo(-5)
         with db.database() as conn:
             conn.execute("""INSERT INTO prediction_log(image_id,model,stage,p_harvest)

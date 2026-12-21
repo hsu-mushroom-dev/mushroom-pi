@@ -9,7 +9,7 @@ import mushroom_db as db
 
 LABELS = ("발생", "생육", "수확")
 WINDOW = 5
-MIN_PERCENT = 70
+MIN_PERCENT = 50
 MAX_AGE = timedelta(hours=24)
 
 
