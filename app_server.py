@@ -7,10 +7,13 @@ import subprocess
 import sys
 import signal
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import quote
+
+from mushroom_db import KST
 
 app = Flask(__name__)
 
@@ -222,6 +225,48 @@ def camera_image(filename):
     if legacy_image(filename):
         return send_from_directory(CAMERA_DIR, filename)
     return "", 404
+
+
+@app.route("/api/health", methods=["GET"])
+def health():
+    now = int(time.time())
+    upper = datetime.fromtimestamp(now, KST).isoformat(timespec="seconds")
+    lower = datetime.fromtimestamp(now - 300, KST).isoformat(timespec="seconds")
+    result = {
+        "collector": "stopped",
+        "last_sensor_t": None,
+        "last_image_t": None,
+        "sensors": {"dht11": "fail", "mhz14a": "fail", "cds": "fail"},
+        "camera": "fail",
+    }
+    uri = (Path(BASE_DIR) / "data/mushroom.db").as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.05)) as db:
+            db.execute("BEGIN")
+            # 두 로그 모두 KST ISO 초 단위로 저장하므로 ts 인덱스로 미래 기록을 제외한다.
+            sensor_t, image_t = db.execute("""
+                SELECT CAST(strftime('%s', (SELECT MAX(ts) FROM sensor_log WHERE ts <= ?)) AS INTEGER),
+                       CAST(strftime('%s', (SELECT MAX(ts) FROM image_log WHERE ts <= ?)) AS INTEGER)
+            """, (upper, upper)).fetchone()
+            result["last_sensor_t"] = sensor_t
+            result["last_image_t"] = image_t
+            if image_t is not None and 0 <= now - image_t <= 660:
+                result["camera"] = "ok"
+            if sensor_t is not None and 0 <= now - sensor_t <= 90:
+                result["collector"] = "running"
+                dht, co2, lux = db.execute("""
+                    SELECT MAX(temperature IS NOT NULL AND humidity IS NOT NULL),
+                           COUNT(co2), COUNT(lux)
+                    FROM sensor_log WHERE ts BETWEEN ? AND ?
+                """, (lower, upper)).fetchone()
+                result["sensors"] = {
+                    "dht11": "ok" if dht else "fail",
+                    "mhz14a": "ok" if co2 else "fail",
+                    "cds": "ok" if lux else "fail",
+                }
+    except (sqlite3.Error, OSError):
+        pass
+    return jsonify(result)
 
 
 @app.route("/api/status", methods=["GET"])

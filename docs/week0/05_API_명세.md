@@ -228,6 +228,12 @@ curl -X POST http://mushroom-pi:5001/api/settings \
   "sensors": { "dht11": "ok", "mhz14a": "ok", "cds": "fail" }, "camera": "ok" }
 ```
 
+- `last_sensor_t`, `last_image_t`는 미래 기록을 제외한 최신 Unix 초이며 기록이 없으면 `null`입니다. DB가 없거나 잠겨 읽을 수 없거나 비어 있어도 HTTP 200으로 두 시각은 `null`, 수집기는 `stopped`, 센서와 카메라는 `fail`을 반환합니다.
+- 마지막 센서 기록이 90초 이내면 `running`, 그 외에는 `stopped`이며 모든 센서를 `fail`로 표시합니다.
+- 수집 중에는 최근 5분(경계 포함)에 센서별 유효값이 한 번이라도 있으면 `ok`, 모두 NULL이면 `fail`입니다. DHT11은 같은 행에 온도와 습도가 모두 있어야 합니다.
+- 조도 센서(CDS)는 분리해도 0으로 읽힐 수 있어 실제 어둠과 구분할 수 없습니다. 0은 유효값입니다.
+- 카메라는 5분 촬영 주기를 고려해 마지막 사진 기록이 11분 이내면 `ok`, 그 외에는 `fail`입니다.
+
 ### GET `/api/history?from=&to=&step=`
 
 `step`(초)을 생략하면 서버가 **1,000점 이하**가 되게 정합니다. 구간 평균값을 돌려줍니다.
