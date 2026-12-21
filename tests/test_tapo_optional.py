@@ -59,7 +59,7 @@ def fake(name, **attrs):
 
 FAKES = {
     "flask": fake("flask", Flask=mock.Mock(return_value=types.SimpleNamespace(
-        route=lambda *args, **kwargs: lambda func: func)),
+        after_request=lambda f: f, route=lambda *args, **kwargs: lambda func: func)),
         jsonify=lambda data: data, request=None, send_from_directory=None),
     "camera.capture": fake("camera.capture", CameraCapture=None),
     "tapo": fake("tapo", ApiClient=FakeClient),
@@ -218,6 +218,16 @@ class TapoOptionalTest(unittest.TestCase):
         self.assertFalse(status["humidifier_available"])
         self.assertIn("가습기 플러그 연결 안 됨", status["alerts"])
 
+    def test_manual_reason_follows_sensor_and_plug_warnings(self):
+        warnings = ["온도 센서 읽기 실패", "습도 센서 읽기 실패", "가습기 플러그 연결 안 됨"]
+        for alerts in ([], warnings[:1], warnings):
+            data = {"mode": "manual", "system_status": "주의", "alerts": alerts}
+            with mock.patch.object(app_server.os.path, "exists", return_value=True), \
+                    mock.patch("builtins.open", mock.mock_open(read_data=json.dumps(data))), \
+                    mock.patch.object(app_server, "get_latest_camera_image_url", return_value=None):
+                self.assertEqual(app_server.status()["status_reasons"],
+                                 (alerts + ["수동 모드 사용 중"])[:3])
+
     def test_status_keeps_late_plug_alert_from_old_controller(self):
         data = {"alerts": ["온도", "습도", "조도", "가습기 플러그 연결 안 됨"],
                 "humidifier_available": False}
@@ -241,12 +251,10 @@ class TapoOptionalTest(unittest.TestCase):
             self.assertEqual(old["growth_stage"], "수확단계")
             self.assertIs(old["humidifier_available"], True)
             self.assertEqual(old["status_reasons"], [])
-            with mock.patch("builtins.open", side_effect=OSError), \
-                    mock.patch.object(app_server.traceback, "print_exc"):
+            with mock.patch("builtins.open", side_effect=OSError):
                 broken, code = app_server.status()
             self.assertEqual(code, 500)
-            self.assertIs(broken["humidifier_available"], False)
-            self.assertEqual(broken["status_reasons"], [])
+            self.assertEqual(set(broken), {"error"})
 
 
 if __name__ == "__main__":

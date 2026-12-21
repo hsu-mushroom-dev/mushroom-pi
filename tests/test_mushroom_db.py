@@ -70,7 +70,8 @@ class DatabaseTest(unittest.TestCase):
             return None
 
         def sleep(seconds):
-            self.assertEqual(seconds, 6)
+            self.assertGreater(seconds, 0)
+            self.assertLessEqual(seconds, 0.5)
             self.clock += seconds
             if self.clock >= duration:
                 raise KeyboardInterrupt
@@ -83,7 +84,8 @@ class DatabaseTest(unittest.TestCase):
                                   SimpleNamespace(timestamp=1767225600 + self.clock, **kw)), \
                 mock.patch.object(controller, "load_manual_control", return_value=manual), \
                 mock.patch.object(controller, "save_status", side_effect=OSError("disk")), \
-                mock.patch.object(controller.time, "sleep", sleep), mock.patch("builtins.print"), \
+                mock.patch.object(controller, "time", mock.Mock(
+                    sleep=sleep, monotonic=lambda: self.clock, strftime=lambda _: "10")), mock.patch("builtins.print"), \
                 self.assertRaises(KeyboardInterrupt):
             controller.control_loop(ctrl, dht, cds, co2, db.SensorLogger())
         loops = ctrl._led.fill.call_count
@@ -137,7 +139,7 @@ class SensorLifecycleTest(unittest.TestCase):
                 with mock.patch.object(controller, "control_loop", side_effect=KeyboardInterrupt) as loop, \
                         mock.patch("builtins.print") as output:
                     controller.run_controller(ctrl, *sensors)
-                loop.assert_called_once_with(ctrl, *sensors, mock.ANY)
+                loop.assert_called_once_with(ctrl, *sensors, mock.ANY, mock.ANY)
                 for sensor in sensors:
                     sensor.setup.assert_called_once_with()
                     sensor.cleanup.assert_called_once_with()

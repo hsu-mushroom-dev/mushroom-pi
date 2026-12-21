@@ -3,7 +3,10 @@
 AI 모델로 단계(발생/생육/수확)를 받아
 단계별 profile을 기준으로 모듈 제어
 """
-import json
+from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
+import signal
+from control_state import active_manual, write_json
 import time
 from gpiozero import OutputDevice
 from dataclasses import dataclass, field
@@ -22,8 +25,8 @@ from camera.capture import CameraCapture
 #우선순위
 _STATUS_ORDER = ["정상", "주의", "위험"]
 
-STATUS_FILE = "/home/pi/mushroom/status.json"
-MANUAL_FILE = "/home/pi/mushroom/manual_control.json"
+STATUS_FILE = Path(__file__).resolve().with_name("status.json")
+MANUAL_FILE = Path(__file__).resolve().with_name("manual_control.json")
 
 class ControlStatus(Enum):
     OK = "정상"
@@ -37,16 +40,8 @@ def _escalate(current: ControlStatus, new: ControlStatus) -> ControlStatus:
 
 
 def load_manual_control() -> dict:
-    try:
-        with open(MANUAL_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {
-            "manual_mode": False,
-            "humidifier": False,
-            "fan": False,
-            "led": False,
-        }
+    return active_manual(MANUAL_FILE, time.time())
+
 
 @dataclass
 class ActuatorState:
@@ -69,6 +64,7 @@ class ControlResult:
     actions   : list[str] = field(default_factory=list)
     timestamp : float     = field(default_factory=time.time)
     manual_mode: bool = False
+    manual_until: Optional[float] = None
 
     def print_report(self):
         print(f"\n{'-'*50}")
@@ -116,7 +112,7 @@ class MushroomController:
         print(f"[Controller] 초기화 완료 ({self._mushroom_name})")
 
     #센서 데이터 통합 판단
-    def evaluate(self, data: SensorData) -> ControlResult:
+    def evaluate(self, data: SensorData, manual=None) -> ControlResult:
         stage    = self._current_stage_name()
         p        = self._mushroom_profile[stage]
         actuator = ActuatorState()
@@ -132,21 +128,18 @@ class MushroomController:
 
         for s in (s1, s2, s3, s4):
             status = _escalate(status, s)
-        manual = load_manual_control()
-
-        if manual.get("manual_mode", False):
-            if "humidifier" in manual:
-                actuator.humidifier = bool(manual["humidifier"])
-            if "fan" in manual:
-                actuator.fan = bool(manual["fan"])
-            if "led" in manual:
-                actuator.led = bool(manual["led"])
-
+        if manual is None:
+            manual = load_manual_control()
+        if manual:
+            actuator = ActuatorState(humidifier=manual.get("humidifier") is True,
+                                     fan=manual.get("fan") is True,
+                                     led=manual.get("led") is True)
             actions.append("수동 제어 모드 적용")
             status = _escalate(status, ControlStatus.WARNING)
 
         return ControlResult(stage=stage, status=status,
-                             manual_mode=bool(manual.get("manual_mode", False)),
+                             manual_mode=bool(manual), manual_until=manual.get("manual_until"),
+                             timestamp=data.timestamp,
                              actuator=actuator, alerts=alerts, actions=actions)
 
     #온도
@@ -330,6 +323,7 @@ def save_status(temp, humi, co2, lux, stage, result=None,
     if humidifier_on is not None:
         humidifier = humidifier_on
     if not humidifier_available:
+        humidifier = False
         alerts.insert(0, "가습기 플러그 연결 안 됨")
 
     status = {
@@ -350,11 +344,13 @@ def save_status(temp, humi, co2, lux, stage, result=None,
 
         "alerts": alerts,
         "actions": actions,
-        "timestamp": time.time()
+        "timestamp": result.timestamp if result else time.time(),
+        "mode": "manual" if result and result.manual_mode else "auto",
+        "manual_until": result.manual_until if result and result.manual_mode else None,
     }
+    write_json(STATUS_FILE, status)
 
-    with open(STATUS_FILE, "w", encoding="utf-8") as f:
-        json.dump(status, f, ensure_ascii=False, indent=2)
+
 def read_sensor(sensor, failure):
     try:
         return sensor.read()
@@ -363,34 +359,86 @@ def read_sensor(sensor, failure):
         return failure
 
 
-def control_loop(ctrl, dht, cds, co2, logger):
-    while True:
-        temp, humi = read_sensor(dht, (None, None))
-        lux, raw = read_sensor(cds, (None, None))
-        co2_val = read_sensor(co2, None)
-        data = SensorData(temperature=temp, humidity=humi, lux=lux, lux_raw=raw, co2=co2_val)
-        result = ctrl.evaluate(data)
-        result.print_report()
-        ctrl.apply(result.actuator)
+def apply_and_publish(ctrl, data, manual, logger=None):
+    result = ctrl.evaluate(data, manual)
+    result.print_report()
+    ctrl.apply(result.actuator)
+    if logger is not None:
         ctrl.record_sensors(logger, data, result)
-        try:
-            save_status(
-                temp=temp,
-                humi=humi,
-                co2=co2_val,
-                lux=lux,
-                stage=get_current_stage(),
-                result=result,
-                humidifier_on=ctrl.humidifier_on,
-                humidifier_available=ctrl.humidifier_available
-            )
-        except OSError as exc:
-            print(f"[status] 저장 실패: {exc}")
-        time.sleep(6)
+    try:
+        save_status(data.temperature, data.humidity, data.co2, data.lux,
+                    result.stage, result, ctrl.humidifier_on, ctrl.humidifier_available)
+    except OSError as exc:
+        print(f"[status] 저장 실패: {exc}")
+
+
+def check_command(ctrl, data, applied):
+    current = load_manual_control()
+    if current != applied:
+        apply_and_publish(ctrl, data, current)
+    return current
+
+
+def wait_for_commands(ctrl, data, applied, stopping=lambda: False):
+    # 센서 주기는 다시 시작하지 않는다. 마지막 확인 후에만 다음 측정으로 넘어간다.
+    deadline = time.monotonic() + 6
+    while not stopping():
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(0.5, remaining))
+        if stopping():
+            return
+        applied = check_command(ctrl, data, applied)
+        if time.monotonic() >= deadline:
+            return applied
+
+
+def read_measurement(dht, cds, co2):
+    temp, humi = read_sensor(dht, (None, None))
+    lux, raw = read_sensor(cds, (None, None))
+    co2_val = read_sensor(co2, None)
+    return SensorData(temperature=temp, humidity=humi, lux=lux, lux_raw=raw, co2=co2_val)
+
+
+def control_loop(ctrl, dht, cds, co2, logger, stopping=lambda: False):
+    data = None
+    applied = {}
+    # 실행 중인 읽기가 끝나야 executor를 나가고 센서를 정리할 수 있다.
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        while not stopping():
+            pending = reader.submit(read_measurement, dht, cds, co2)
+            while not wait([pending], timeout=0.5).done:
+                if stopping():
+                    return
+                if data is not None:
+                    applied = check_command(ctrl, data, applied)
+            if stopping():
+                return
+            data = pending.result()
+            # 읽기가 끝나는 시점에 저장된 명령도 새 측정에 반영한다.
+            applied = load_manual_control()
+            apply_and_publish(ctrl, data, applied, logger)
+            applied = wait_for_commands(ctrl, data, applied, stopping)
 
 
 def run_controller(ctrl, dht, cds, co2):
     sensors = (("dht", dht), ("cds", cds), ("co2", co2))
+    stopping = False
+
+    def request_stop(signum, frame):
+        nonlocal stopping
+        stopping = True
+
+    previous = {sig: signal.signal(sig, request_stop)
+                for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        run_sensors(ctrl, sensors, lambda: stopping)
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def run_sensors(ctrl, sensors, stopping):
     try:
         for name, sensor in sensors:
             try:
@@ -399,7 +447,7 @@ def run_controller(ctrl, dht, cds, co2):
                 print(f"[{name}] 초기화 실패: {exc}")
 
         print("시작")
-        control_loop(ctrl, dht, cds, co2, SensorLogger())
+        control_loop(ctrl, *(sensor for _, sensor in sensors), SensorLogger(), stopping)
     except KeyboardInterrupt:
         print("\n종료")
     finally:
