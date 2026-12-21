@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sqlite3
 from urllib.parse import quote
+from api_data import register, sensor_value
 
 app = Flask(__name__)
 
@@ -113,17 +114,26 @@ def legacy_image(name):
     return None
 
 
+def image_name(path):
+    if isinstance(path, str):
+        match = re.fullmatch(r"data/images/([0-9]{4}-[0-9]{2}-[0-9]{2})/([0-9]{6}\.jpg)", path)
+        if match and safe_image(BASE_DIR, path):
+            return match[1].replace("-", "") + "_" + match[2]
+    return None
+
+
+register(app, lambda: BASE_DIR, image_name)
+
+
 def find_latest_image():
     root = Path(BASE_DIR)
     uri = (root / "data/mushroom.db").as_uri() + "?mode=ro"
     try:
         with closing(sqlite3.connect(uri, uri=True, timeout=0.05)) as db:
             for (path,) in db.execute("SELECT path FROM image_log ORDER BY ts DESC, id DESC"):
-                if not isinstance(path, str):
-                    continue
-                match = re.fullmatch(r"data/images/([0-9]{4}-[0-9]{2}-[0-9]{2})/([0-9]{6}\.jpg)", path)
-                if match and safe_image(root, path):
-                    return match[1].replace("-", "") + "_" + match[2]
+                name = image_name(path)
+                if name:
+                    return name
     except (sqlite3.Error, OSError):
         pass
 
@@ -148,10 +158,10 @@ def get_latest_camera_image_url():
 def load_status_json():
     if not os.path.exists(STATUS_FILE):
         return {
-            "temperature": 0.0,
-            "humidity": 0.0,
-            "co2": 0,
-            "light": 0,
+            "temperature": None,
+            "humidity": None,
+            "co2": None,
+            "light": None,
             "growth_stage": "생육단계",
             "system_status": "대기",
             "humidifier_available": False,
@@ -180,10 +190,10 @@ def load_status_json():
         reasons[2] = plug_alert
 
     return {
-        "temperature": float(data.get("temperature") or 0.0),
-        "humidity": float(data.get("humidity") or 0.0),
-        "co2": int(data.get("co2") or 0),
-        "light": int(data.get("light") or 0),
+        "temperature": sensor_value(data.get("temperature"), float),
+        "humidity": sensor_value(data.get("humidity"), float),
+        "co2": sensor_value(data.get("co2"), int),
+        "light": sensor_value(data.get("light"), int),
         "growth_stage": stage,
 
         "system_status": control_status,
@@ -234,10 +244,10 @@ def status():
         traceback.print_exc()
 
         return jsonify({
-            "temperature": 0.0,
-            "humidity": 0.0,
-            "co2": 0,
-            "light": 0,
+            "temperature": None,
+            "humidity": None,
+            "co2": None,
+            "light": None,
             "growth_stage": "생육단계",
             "system_status": "주의",
             "humidifier_available": False,
@@ -308,4 +318,4 @@ def settings():
 
 
 if __name__ == "__main__":
-    app.run(host="::", port=5001)
+    app.run(host="::", port=5001, threaded=True)
