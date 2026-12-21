@@ -16,8 +16,8 @@ import board
 import neopixel
 from tapo_plug import TapoHumidifier
 import asyncio
-from ai.predictor import get_current_stage, capture_and_predict
-import threading
+from ai.predictor import get_current_stage
+from camera.capture import CameraCapture
 
 #우선순위
 _STATUS_ORDER = ["정상", "주의", "위험"]
@@ -420,11 +420,10 @@ if __name__ == "__main__":
     #셋업 및 카메라 스레드
     ctrl = MushroomController(mushroom="느타리", use_gpio=True)
     ctrl.setup()
-    t = threading.Thread(target = capture_and_predict, daemon = True)
-    t.start()    
+    camera = CameraCapture()
+    camera.start()
 
-    dht = DHT11Sensor()
-    cds = CdSSensor()
-    co2 = MHZ14ASensor()
-
-    run_controller(ctrl, dht, cds, co2)
+    try:
+        run_controller(ctrl, DHT11Sensor(), CdSSensor(), MHZ14ASensor())
+    finally:
+        camera.stop()

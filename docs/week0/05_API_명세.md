@@ -20,7 +20,7 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | GET | `/` | 서버 상태 |
-| GET | `/api/status` | 현재 센서 값·단계·장치 상태 (+ 필요 시 촬영) |
+| GET | `/api/status` | 현재 센서 값·단계·장치 상태 및 최신 사진 주소 |
 | GET | `/api/camera/<filename>` | 촬영 이미지 파일 |
 | POST | `/api/control` | 장치 하나 수동 ON/OFF (수동 모드로 전환됨) |
 | POST | `/api/settings` | 자동/수동 모드 전환 |
@@ -46,7 +46,7 @@
 
 ## GET `/api/status`
 
-`status.json`을 읽어 앱 형식으로 돌려줍니다. 마지막 촬영 후 **5초가 지났으면 이 요청 때 사진을 새로 찍습니다.**
+`status.json`을 읽어 앱 형식으로 돌려줍니다. 요청 시 촬영하지 않습니다. controller가 5분마다 저장한 사진 중 DB에서 확인되는 최신 사진 주소를 제공합니다. DB를 읽을 수 없거나 새 사진이 없으면 `camera/captures/`의 최신 사진을 사용하고, 둘 다 없으면 `null`입니다.
 
 **응답 200**
 
@@ -91,7 +91,7 @@
 
 ## GET `/api/camera/<filename>`
 
-`camera/captures/` 폴더의 이미지 파일을 그대로 돌려줍니다.
+`YYYYMMDD_HHMMSS.jpg`는 KST 기준 `data/images/YYYY-MM-DD/HHMMSS.jpg`로 연결합니다. 기존 `camera/captures/` 사진도 원래 파일명으로 조회할 수 있습니다.
 
 ```
 GET /api/camera/20260605_142022.jpg   →  image/jpeg
