@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+      # 하드웨어 패키지 없이 API 테스트에 필요한 것만 Pi와 같은 버전으로 설치한다.
+      - run: python -m pip install Flask==2.2.2 Werkzeug==2.2.2 python-dotenv==0.21.0
       - run: python -B -m unittest discover -s tests
       - name: Check Python syntax
         run: >-
