@@ -12,6 +12,7 @@ npm run dev
 ```
 
 - `.env.local`에서 `VITE_USE_MOCK=true`로 두면 Pi 없이 모든 탭을 체험할 수 있습니다. 관리자 비밀번호는 `demo`입니다. 사진과 영상은 같은 WebP를 쓰고 새로고침 시 목업 장치가 초기화됩니다.
+- 목업 모드에서만 화면 상단에 ‘시연용 예시 데이터예요’를 표시하고 로그인 창에 ‘체험용 비밀번호: demo’를 안내합니다.
 - 실제 연결은 `VITE_USE_MOCK=false`와 `VITE_API_BASE_URL=https://<재배기 호스트>`를 설정하고 서버를 다시 시작합니다. 주소 끝에 `/api`를 붙이지 않습니다. VITE 변수는 브라우저에 공개되므로 비밀값을 넣지 않습니다.
 - `npm test`, `npm run lint`, `npm run build`로 검증합니다. 포맷은 `npm run format`을 사용합니다.
 - `npm run build` 후 `npm run preview`에서 설치와 오프라인 앱 셸을 확인할 수 있습니다. 실서비스는 HTTPS가 필요합니다. 목업에서는 MSW가 같은 경로의 서비스 워커를 사용하므로 앱 업데이트와 셸 캐시는 실제 모드 빌드에서 검사합니다. 두 모드는 별도 포트에서 확인하세요.

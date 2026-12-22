@@ -3,6 +3,7 @@ import { useRegisterSW } from "virtual:pwa-register/react";
 import { mock } from "./api/client";
 import { Control, ControlToast } from "./pages/Control";
 import { Login } from "./components/Login";
+import { DemoNotice } from "./components/DemoNotice";
 import { useEffect, useState, useRef } from "react";
 import {
 	NavLink,
@@ -90,6 +91,7 @@ function Overlay({
 				if (e.target === e.currentTarget) close();
 			}}
 		>
+			{mock && <DemoNotice />}
 			<div className={s.stack}>
 				<div className={s.between}>
 					<h2 id="dialog-title">
@@ -317,6 +319,7 @@ export default function App() {
 			)[path];
 	return (
 		<div className={s.page} data-wide={wide} data-video={path === "/video"}>
+			{mock && <DemoNotice />}
 			<div className={s.container}>
 				{offline && (
 					<div className={s.warning} role="alert">

@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { useState, useRef } from "react";
-import { photoUrl } from "../api/client";
+import { mock, photoUrl } from "../api/client";
+import { DemoNotice } from "./DemoNotice";
 import { useStream } from "../hooks/useStream";
 import { useFarm } from "../hooks/farm";
 import { Maximize } from "lucide-react";
@@ -23,6 +24,7 @@ export function VideoPlayer({ preview = false }: { preview?: boolean }) {
 	}
 	return (
 		<div className={s.camera} ref={ref} data-full={full}>
+			{mock && <DemoNotice />}
 			{fallback && stream.state !== "live" && (
 				<img alt="마지막 촬영 사진" src={fallback} />
 			)}
