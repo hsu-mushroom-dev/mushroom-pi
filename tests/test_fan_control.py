@@ -14,7 +14,8 @@ class FanControlTest(unittest.TestCase):
         self.enterContext(patch.object(controller, "time", clock))
         self.ctrl = controller.MushroomController(use_gpio=False)
         self.stage = "생육"
-        self.ctrl._current_stage_name = lambda: self.stage
+        self.enterContext(patch.object(controller, "get_stage_decision",
+                                       lambda: (self.stage, "model")))
         self.data = SimpleNamespace(temperature=18, humidity=90, lux=None,
                                     co2=None, timestamp=1000)
         self.low = 1500 - FAN_HYSTERESIS_PPM
