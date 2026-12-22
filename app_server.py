@@ -2,7 +2,7 @@ from flask import Flask, jsonify, request, send_from_directory
 import os
 import json
 import time
-import traceback
+from api_auth import register_api
 import subprocess
 import sys
 import signal
@@ -28,30 +28,7 @@ CAMERA_DIR = os.path.join(BASE_DIR, "camera", "captures")
 controller_process = None
 
 
-def load_manual_control():
-    if not os.path.exists(MANUAL_FILE):
-        return {
-            "manual_mode": False,
-            "humidifier": False,
-            "fan": False,
-            "led": False,
-        }
-
-    try:
-        with open(MANUAL_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {
-            "manual_mode": False,
-            "humidifier": False,
-            "fan": False,
-            "led": False,
-        }
-
-
-def save_manual_control(data):
-    with open(MANUAL_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+register_api(app, lambda: (MANUAL_FILE, STATUS_FILE))
 
 
 STAGE_TO_APP = {
@@ -175,7 +152,7 @@ def load_status_json():
             "cooler": False,
             "led": False,
             "camera_image_url": get_latest_camera_image_url(),
-            "timestamp": time.time(),
+            "timestamp": 0,
         }
 
     with open(STATUS_FILE, "r", encoding="utf-8") as f:
@@ -191,6 +168,8 @@ def load_status_json():
     plug_alert = "가습기 플러그 연결 안 됨"
     if plug_alert in reasons and plug_alert not in reasons[:3]:
         reasons[2] = plug_alert
+    if data.get("mode") == "manual":
+        reasons.append("수동 모드 사용 중")
 
     return {
         "temperature": sensor_value(data.get("temperature"), float),
@@ -210,7 +189,9 @@ def load_status_json():
         "led": bool(data.get("led", False)),
 
         "camera_image_url": get_latest_camera_image_url(),
-        "timestamp": data.get("timestamp", time.time()),
+        "timestamp": data.get("timestamp") or 0,
+        **({"mode": data["mode"], "manual_until": data.get("manual_until")}
+           if data.get("mode") in ("auto", "manual") else {}),
     }
 
 
@@ -284,82 +265,8 @@ def status():
     try:
         return jsonify(load_status_json())
 
-    except Exception as e:
-        print("[AppServer] /api/status 오류")
-        traceback.print_exc()
-
-        return jsonify({
-            "temperature": None,
-            "humidity": None,
-            "co2": None,
-            "light": None,
-            "growth_stage": "생육단계",
-            "system_status": "주의",
-            "humidifier_available": False,
-            "status_reasons": [],
-            "disease_status": "확인 필요",
-            "humidifier": False,
-            "fan": False,
-            "cooler": False,
-            "led": False,
-            "camera_image_url": None,
-            "timestamp": time.time(),
-        }), 500
-
-
-@app.route("/api/control", methods=["POST"])
-def control():
-    body = request.get_json(silent=True) or {}
-
-    device = body.get("device")
-    value = bool(body.get("value"))
-
-    if device not in ["humidifier", "fan", "led"]:
-        return jsonify({
-            "result": "ok",
-            "applied": False,
-            "request": body,
-        })
-
-    manual = load_manual_control()
-    manual["manual_mode"] = True
-    manual[device] = value
-    save_manual_control(manual)
-
-    print(f"[AppServer] 수동 제어 모드 저장: {device} = {value}")
-
-    return jsonify({
-        "result": "ok",
-        "manual_mode": True,
-        "device": device,
-        "value": value,
-        "applied": True,
-    })
-
-
-@app.route("/api/settings", methods=["POST"])
-def settings():
-    body = request.get_json(silent=True) or {}
-
-    auto_value = body.get("auto_mode", body.get("autoMode", None))
-
-    manual = load_manual_control()
-
-    if auto_value is True:
-        manual["manual_mode"] = False
-        save_manual_control(manual)
-        print("[AppServer] 자동 제어 모드로 전환")
-
-    elif auto_value is False:
-        manual["manual_mode"] = True
-        save_manual_control(manual)
-        print("[AppServer] 수동 제어 모드로 전환")
-
-    return jsonify({
-        "result": "ok",
-        "manual_mode": manual["manual_mode"],
-        "request": body,
-    })
+    except (OSError, ValueError, TypeError, AttributeError):
+        return jsonify({"error": "상태 파일을 읽을 수 없습니다"}), 500
 
 
 if __name__ == "__main__":

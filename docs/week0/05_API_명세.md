@@ -1,6 +1,6 @@
 # 05. API 명세
 
-> `app_server.py`가 제공하는 현재 API입니다. 기존 모바일 앱이 이 API를 쓰므로 **형식을 바꾸지 않고**, 새 기능은 새 엔드포인트로 추가합니다.
+> `app_server.py`가 제공하는 현재 API입니다. S4부터 기존 모바일 앱도 제어하려면 관리자 로그인이 필요합니다.
 
 ---
 
@@ -10,7 +10,7 @@
 |---|---|
 | 주소 | `http://mushroom-pi:5001` (Tailscale) · `http://192.168.35.21:5001` (현장) |
 | 형식 | JSON (UTF-8) |
-| 인증 | 현재 **없음**. S4부터 조작 API는 관리자 토큰 필요 ([웹용 추가 API](#웹용-추가-api-sprint-14-형식-확정)) |
+| 인증 | 조회 공개, 조작은 관리자 Bearer 토큰 필요 |
 | 실행 | `python app_server.py` (controller와 별도) |
 
 ---
@@ -22,6 +22,7 @@
 | GET | `/` | 서버 상태 |
 | GET | `/api/status` | 현재 센서 값·단계·장치 상태 및 최신 사진 주소 |
 | GET | `/api/camera/<filename>` | 촬영 이미지 파일 |
+| POST | `/api/auth/login` | 관리자 세션 발급 |
 | POST | `/api/control` | 장치 하나 수동 ON/OFF (수동 모드로 전환됨) |
 | POST | `/api/settings` | 자동/수동 모드 전환 |
 
@@ -70,22 +71,20 @@
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `temperature` | float 또는 null | 온도 (°C) |
-| `humidity` | float 또는 null | 습도 (%) |
-| `co2` | int 또는 null | CO2 (ppm) |
-| `light` | int 또는 null | 조도 (lux 환산값, 정수로 잘림) |
+| `temperature` | float | 온도 (°C). 읽기 실패 시 `null` |
+| `humidity` | float | 습도 (%). 읽기 실패 시 `null` |
+| `co2` | int | CO2 (ppm). 읽기 실패 시 `null` |
+| `light` | int | 조도 (lux, 정수). 읽기 실패 시 `null` |
 | `growth_stage` | string | `발생단계` · `생육단계` · `수확단계` |
 | `system_status` | string | `정상` · `주의` · `위험` (파일 없으면 `대기`) |
 | `disease_status` | string | 항상 `정상` (병해 판정 기능 없음, 자리만 있음) |
 | `humidifier` · `fan` · `led` | bool | 장치 상태 (controller가 마지막으로 적용한 값) |
 | `cooler` | bool | 항상 `false` (냉방 장치 없음, 자리만 있음) |
 | `camera_image_url` | string \| null | 최신 이미지 주소 |
-| `timestamp` | float | controller가 `status.json`을 쓴 시각 (Unix 초) |
+| `timestamp` | float | 센서 측정 주기 완료 시각 (Unix 초). 파일이나 시각이 없으면 0 |
+| `mode` · `manual_until` | string · number 또는 null | controller가 적용한 모드와 만료 시각. 기존 파일이나 대기 상태에서는 생략 가능 |
 
-> 측정 실패나 상태 파일 누락 시 해당 센서 값은 `null`입니다. 실제 0은 유지합니다.
-> ⚠️ `status.json`에는 `alerts`, `actions`(경고·조치 문구)도 있지만 **이 API에서는 빠집니다.** 대시보드에 필요하면 새 엔드포인트로 제공합니다.
-
-**응답 500** (파일 읽기 오류): 위와 같은 형식에 기본값, `system_status: "주의"`, `disease_status: "확인 필요"`.
+측정 실패는 `null`이며 조도 0은 유효합니다. 센서를 다시 읽지 않고 명령만 반영하면 `timestamp`를 유지합니다. 웹은 30초 초과 시 오래된 상태로 판단합니다. 파일 읽기 오류는 500과 `{"error":"상태 파일을 읽을 수 없습니다"}`를 반환합니다.
 
 ---
 
@@ -120,12 +119,13 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
 { "result": "ok", "manual_mode": true, "device": "fan", "value": true, "applied": true }
 ```
 
-| 상황 | 응답 |
-|---|---|
-| 잘못된 `device` | `{"result": "ok", "applied": false, "request": {...}}` (**오류 코드가 아닌 200**) |
-| 반영 시점 | controller의 다음 주기 (최대 6초 뒤) |
+`device`가 목록에 없거나 `value`가 JSON 불리언이 아니면 400입니다. `applied: true`는 명령 저장 성공을 뜻합니다. 웹은 요청 시작부터 10초 안에 2초 간격으로 `/api/status`의 최신 장치 값 또는 모드를 확인합니다. 플러그 연결이 끊기면 가습기 상태는 꺼짐입니다.
 
-> ⚠️ 수동 모드에서는 **요청하지 않은 장치도 마지막 수동 값으로 고정**됩니다. 예를 들어 팬만 켜도, 가습기는 이전 수동 값(없으면 꺼짐)으로 유지되고 자동 제어가 멈춥니다. 다 쓰면 반드시 `/api/settings`로 자동 모드로 돌려놓으세요.
+수동 전환 시 30초 이내의 `status.json`에 기록된 실제 상태를 복사합니다. 없거나 오래됐으면 모두 꺼짐에서 시작합니다. 수동 조작마다 `manual_control.json`의 `manual_until`을 현재 시각에서 30분 뒤로 갱신합니다. controller는 API가 중지돼도 만료 시 자동 제어로 복귀하며, 만료 시각이 없는 옛 파일도 만료로 봅니다.
+
+만료 시각이 현재보다 31분 넘게 미래인 경우에도 만료로 처리합니다. Pi 시계가 과거로 돌아갈 수 있기 때문입니다.
+
+첫 측정이 끝나면 대기 중인 최신 명령을 적용합니다. 이후 controller는 측정 사이의 6초 대기 중과 센서를 읽는 동안 0.5초마다 변경과 만료를 확인합니다. 마지막 측정값으로 제어할 때는 측정 시각을 유지하고 DB에 추가 기록하지 않습니다. 새 측정이 끝나면 최신 명령을 다시 확인합니다. 플러그 통신 중에는 반영이 지연될 수 있습니다.
 
 ---
 
@@ -148,39 +148,29 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
 | `auto_mode` | 결과 |
 |---|---|
 | `true` | 자동 모드 (센서 기준 제어) |
-| `false` | 수동 모드 (저장된 장치 값 유지) |
-| 없음 | 바뀌지 않음, 현재 상태만 돌려줌 |
+| `false` | 수동 모드 시작 또는 30분 연장 |
+| 누락, 불리언 외 값, 두 키의 값 불일치 | 400 |
 
----
-
-## 빠른 테스트
-
-```bash
-curl http://mushroom-pi:5001/api/status
-
-curl -X POST http://mushroom-pi:5001/api/control \
-  -H "Content-Type: application/json" -d '{"device":"led","value":true}'
-
-curl -X POST http://mushroom-pi:5001/api/settings \
-  -H "Content-Type: application/json" -d '{"auto_mode":true}'
-```
+응답의 `request`는 항상 `auto_mode`로 표기합니다.
 
 ---
 
 ## 웹용 추가 API (Sprint 1~4, 형식 확정)
 
-웹 앱(이 리포의 `web/`)과 백엔드가 이 형식을 기준으로 개발합니다. **바꿀 때는 이 문서를 먼저 고치고** 양쪽에 알립니다. 기존 API는 그대로 두고, `/api/status`에는 필드만 추가합니다(기존 앱 호환).
+웹 앱(이 리포의 `web/`)과 백엔드가 이 형식을 기준으로 개발합니다. **바꿀 때는 이 문서를 먼저 고치고** 양쪽에 알립니다.
 
 ### 공통 원칙
 
 | 항목 | 규칙 |
 |---|---|
 | 공개 주소 | `https://mushroom-pi.tail7b082d.ts.net` (Tailscale Funnel, S4) |
-| CORS | Vercel 배포 주소와 `http://localhost:5173`만 허용 |
+| CORS | Pi의 `WEB_ORIGINS`에 쉼표로 나열한 출처와 정확히 일치할 때만 허용. 기본 `http://localhost:5173`. 배포 주소는 별도 등록 |
 | 시각 | Unix 초(`t`, 숫자). 화면 표시는 웹에서 KST로 변환 |
 | 측정 실패 | `0`이 아니라 **`null`** |
 | 오류 | HTTP 상태 코드 + `{"error": "메시지"}` (`400`, `401`, `404`, `429`, `500`) |
 | 권한 | 조회(GET)는 공개. **조작(`/api/control`, `/api/settings`)은 `Authorization: Bearer <token>` 필요** |
+
+모든 `/api` 응답은 오류까지 `Cache-Control: no-store`, `Vary: Origin`을 포함합니다. OPTIONS는 인증 없이 GET·POST 및 Authorization·Content-Type을 허용합니다. 와일드카드와 쿠키 인증은 지원하지 않습니다.
 
 수집 DB가 아직 없으면 기록과 사진은 빈 목록으로, 생육은 활성 주기 없음으로 처리합니다. 기존 DB 읽기 오류는 503입니다.
 
@@ -221,7 +211,7 @@ curl -X POST http://mushroom-pi:5001/api/settings \
 | `mode` | `auto` · `manual` |
 | `manual_until` | 수동 모드가 자동으로 돌아가는 시각 (자동 모드면 `null`). 수동 조작 후 30분 |
 | `humidifier_available` | Tapo 플러그 연결 여부. `false`면 가습기 버튼 비활성 |
-| `status_reasons` | `system_status`가 주의·위험인 이유 (최대 3개) |
+| `status_reasons` | `system_status`가 주의·위험인 이유 (최대 3개). 수동 모드에서는 기존 경고 뒤에 “수동 모드 사용 중”을 추가 |
 
 ### GET `/api/health`
 
@@ -297,8 +287,16 @@ curl -X POST http://mushroom-pi:5001/api/settings \
       429 { "error": "잠시 후 다시 시도하세요" }     // 5회 실패 시 5분
 ```
 
-비밀번호는 Pi의 `.env`(`ADMIN_PASSWORD`)에만 둡니다.
+Pi의 `.env`에서 `ADMIN_PASSWORD`를 설정합니다. 미설정 또는 8자 미만이면 로그인은 501, 조작은 401입니다. 연속 5회 실패하면 다섯 번째부터 모든 출처에 5분간 429를 반환합니다. 세션과 잠금은 단일 API 프로세스 메모리에서 관리하며 재시작 시 초기화됩니다. 외부 접속에는 HTTPS를 사용하세요.
 
 ### POST `/api/control`, `/api/settings` (권한 추가)
 
 요청·응답 형식은 위의 기존 형식 그대로. `Authorization` 헤더가 없거나 토큰이 만료되면 `401`. 잘못된 `device`는 `400`.
+
+## 빠른 테스트
+
+인증 없이 현재 상태를 조회합니다.
+
+```sh
+curl http://mushroom-pi:5001/api/status
+```

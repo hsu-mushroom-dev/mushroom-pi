@@ -128,6 +128,7 @@ class CameraTest(unittest.TestCase):
                         mock.patch.object(controller, "save_status"), \
                         mock.patch.object(controller, "time") as clock, \
                         self.assertRaises(KeyboardInterrupt):
+                    clock.monotonic.return_value = 0
                     clock.sleep.side_effect = KeyboardInterrupt
                     controller.control_loop(ctrl, sensor, sensor, mock.Mock(), mock.Mock())
             else:
@@ -163,7 +164,7 @@ class CameraTest(unittest.TestCase):
     def test_api_read_only_fallback_and_paths(self):
         flask = mock.Mock()
         flask.Flask.return_value.route.side_effect = lambda *a, **kw: lambda f: f
-        with mock.patch.dict(sys.modules, flask=flask):
+        with mock.patch.dict(sys.modules, flask=flask, dotenv=mock.Mock()):
             runpy.run_module("app_server", run_name="__main__")
         self.assertIsNone(api.status()["camera_image_url"])
         self.assertFalse(db.DB_PATH.exists())
@@ -175,7 +176,7 @@ class CameraTest(unittest.TestCase):
         self.assertEqual(api.status()["camera_image_url"], "http://pi/api/camera/" + name)
         self.assertEqual(api.camera_image(name).read_bytes(), b"jpeg")
         self.assertEqual(api.camera_image(old.name), old)
-        with mock.patch.object(sqlite3, "connect", side_effect=sqlite3.OperationalError("locked")):
+        with mock.patch.object(api.sqlite3, "connect", side_effect=api.sqlite3.OperationalError("locked")):
             self.assertEqual(api.find_latest_image(), old.name)
         with db.database() as conn:
             conn.execute("INSERT INTO image_log(ts,path) VALUES ('9999','../../outside.jpg')")
