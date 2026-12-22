@@ -16,6 +16,7 @@ from sensor.sensor_data import SensorData
 from mushroom_db import SensorLogger
 from alerts import AlertMonitor
 from config import (MUSHROOM_PROFILES, PinConfig, RELAY_ACTIVE_LOW,
+                    FAN_HYSTERESIS_PPM, FAN_MIN_INTERVAL_SECONDS, FAN_FAILURE_INTERVAL_SECONDS,
                     TEMP_DANGER_MARGIN, HUMI_DANGER_MARGIN)
 import board 
 import neopixel
@@ -91,8 +92,9 @@ class MushroomController:
         self._devices          = {}
         self._led_on = None
         self._fan_on = False
-        self._fan_last_switch = 0
-        self._fan_min_interval = 0
+        self._fan_last_switch = None
+        self._fan_min_interval = FAN_MIN_INTERVAL_SECONDS
+        self._co2_failed_since = None
         self._tapo_humidifier = TapoHumidifier()
     
     #GPIO/LED/가습기 초기화
@@ -124,15 +126,15 @@ class MushroomController:
         s1 = self._evaluate_temperature(data.temperature, p, alerts, actions)
         s2 = self._evaluate_humidity   (data.humidity,    p, actuator, alerts, actions)
         s3 = self._evaluate_light      (data.lux,         p, actuator, alerts, actions)
-        s4 = self._evaluate_co2         (data.co2,         p, actuator, alerts, actions)
+        if manual is None:
+            manual = load_manual_control()
+        s4 = self._evaluate_co2(data.co2, p, actuator, alerts, actions, manual)
 
         for s in (s1, s2, s3, s4):
             status = _escalate(status, s)
-        if manual is None:
-            manual = load_manual_control()
         if manual:
             actuator = ActuatorState(humidifier=manual.get("humidifier") is True,
-                                     fan=manual.get("fan") is True,
+                                     fan=actuator.fan,
                                      led=manual.get("led") is True)
             actions.append("수동 제어 모드 적용")
             status = _escalate(status, ControlStatus.WARNING)
@@ -223,33 +225,46 @@ class MushroomController:
         return ControlStatus.OK
     
     #이산화탄소
-    def _evaluate_co2(self, co2, p, actuator, alerts, actions) -> ControlStatus:
+    def _evaluate_co2(self, co2, p, actuator, alerts, actions, manual=None) -> ControlStatus:
+        now = time.monotonic()
+        if co2 is not None:
+            self._co2_failed_since = None
+        elif self._co2_failed_since is None:
+            self._co2_failed_since = now
+
+        # 수동 명령도 최종 출력이 바뀔 때만 유지 시간을 다시 잰다.
+        fan = self._fan_on
+        if manual:
+            fan = manual.get("fan") is True
+        elif co2 is None:
+            # 일시 오류는 현재 상태를 유지하고, 장기 장애는 팬을 끈 채 sensor_fail 경고로 알린다.
+            if now - self._co2_failed_since >= FAN_FAILURE_INTERVAL_SECONDS:
+                fan = False
+        elif co2 > p["co2_danger"]:
+            fan = True
+        elif (self._fan_last_switch is None or
+              now - self._fan_last_switch >= self._fan_min_interval):
+            if co2 > p["co2_max"]:
+                fan = True
+            elif co2 <= p["co2_max"] - FAN_HYSTERESIS_PPM:
+                fan = False
+
+        if fan != self._fan_on:
+            self._fan_on = fan
+            self._fan_last_switch = now
+        actuator.fan = fan
+        actions.append(f"환기팬 {'ON' if fan else 'OFF'}")
 
         if co2 is None:
             alerts.append("CO2 센서 읽기 실패")
             return ControlStatus.WARNING
 
-        now = time.time()
-
-        if co2 >= p["co2_max"]:
-            if not self._fan_on and (now - self._fan_last_switch > self._fan_min_interval):
-                self._fan_on = True
-                self._fan_last_switch = now
-
-        elif co2 < p["co2_max"]:
-            if self._fan_on and (now - self._fan_last_switch > self._fan_min_interval):
-                self._fan_on = False
-                self._fan_last_switch = now
-        
-        actuator.fan = self._fan_on
-
         if co2 > p["co2_danger"]:
             alerts.append(f"CO2 위험: {co2} ppm")
-            actions.append("환기팬  ON")
             return ControlStatus.DANGER
 
         elif co2 > p["co2_max"]:
-            actions.append(f"환기팬 ON ({co2} ppm > {p['co2_max']})")
+            actions.append(f"CO2 높음 ({co2} ppm > {p['co2_max']})")
             return ControlStatus.WARNING
 
         actions.append(f"CO2 정상 ({co2} ppm)")
