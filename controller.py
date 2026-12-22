@@ -14,7 +14,9 @@ from enum import Enum
 from typing import Optional
 from sensor.sensor_data import SensorData
 from mushroom_db import SensorLogger
-from config  import MUSHROOM_PROFILES, PinConfig, RELAY_ACTIVE_LOW
+from alerts import AlertMonitor
+from config import (MUSHROOM_PROFILES, PinConfig, RELAY_ACTIVE_LOW,
+                    TEMP_DANGER_MARGIN, HUMI_DANGER_MARGIN)
 import board 
 import neopixel
 from tapo_plug import TapoHumidifier
@@ -82,6 +84,7 @@ class MushroomController:
         if mushroom not in MUSHROOM_PROFILES:
             raise ValueError(f"지원 프로파일: {list(MUSHROOM_PROFILES.keys())}")
         self._mushroom_profile = MUSHROOM_PROFILES[mushroom]
+        self._alerts = AlertMonitor(self._mushroom_profile)
         self._mushroom_name    = mushroom
         self.use_gpio          = use_gpio
         self._devices          = {}
@@ -149,13 +152,13 @@ class MushroomController:
             return ControlStatus.WARNING
 
         if temp < p["temp_min"]:
-            if temp < p["temp_min"] - 3:
+            if temp < p["temp_min"] - TEMP_DANGER_MARGIN:
                 alerts.append(f"온도 위험 저하: {temp:.1f}C (기준 {p['temp_min']}C)")
                 return ControlStatus.DANGER
             alerts.append(f"온도 낮음: {temp:.1f}C (기준 {p['temp_min']}C)")
             return ControlStatus.WARNING
         elif temp > p["temp_max"]:
-            if temp > p["temp_max"] + 3:
+            if temp > p["temp_max"] + TEMP_DANGER_MARGIN:
                 alerts.append(f"온도 위험 과열: {temp:.1f}C (기준 {p['temp_max']}C)")
                 return ControlStatus.DANGER
             alerts.append(f"온도 높음: {temp:.1f}C (기준 {p['temp_max']}C)")
@@ -172,7 +175,7 @@ class MushroomController:
         if humi < p["humi_min"]:
             actuator.humidifier = True
             actions.append(f"가습기 ON ({humi:.1f}% < {p['humi_min']}%)")
-            if humi < p["humi_min"] - 10:
+            if humi < p["humi_min"] - HUMI_DANGER_MARGIN:
                 alerts.append(f"습도 부족: {humi:.1f}%")
                 return ControlStatus.DANGER
             return ControlStatus.WARNING
@@ -277,6 +280,7 @@ class MushroomController:
             fan = None
         humidifier = self.humidifier_on if self.humidifier_available else None
         logger.record(data, result, fan, self._led_on, humidifier)
+        self._alerts.record(data, result.stage, logger.path)
 
     #가습기 플러그 연결 여부와 실제 전원 상태
     @property
