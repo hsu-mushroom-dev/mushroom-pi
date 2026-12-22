@@ -1,11 +1,17 @@
 from functools import lru_cache
 from pathlib import Path
+from datetime import datetime
+import sqlite3
+from threading import Lock
 import time
+
+import mushroom_db as db
+from ai.stage import LABELS, StageVote, restore
 
 MODEL_PATH = Path(__file__).with_name("model_fp16.tflite")
 MODEL_NAME = MODEL_PATH.name
-LABELS = ['발생', '생육', '수확']
-_last_stage = '발생'
+_vote = StageVote()
+_lock = Lock()
 
 
 @lru_cache(maxsize=1)
@@ -18,12 +24,33 @@ def _model():
 
 
 def get_current_stage():
-    return _last_stage
+    with _lock:
+        return _vote.stage
 
 
-def update_stage(stage):
-    global _last_stage
-    _last_stage = stage
+def restore_stage():
+    global _vote
+    try:
+        vote = restore(db.DB_PATH, datetime.now(db.KST))
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        print(f"[stage] 복원 실패, 발생으로 시작: {exc}")
+        vote = StageVote()
+    with _lock:
+        _vote = vote
+
+
+def select_batch(batch_id):
+    global _vote
+    with _lock:
+        if _vote.batch_id != batch_id:
+            _vote = StageVote(batch_id)
+
+
+def update_stage(result):
+    stage = result["stage"]
+    with _lock:
+        # 저장된 확률(%, 소수 첫째 자리)로 재생할 때도 경계값을 똑같이 처리한다.
+        _vote.add(stage, result["all_probs"].get(stage))
 
 
 def predict(image_path):

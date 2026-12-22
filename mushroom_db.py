@@ -100,19 +100,24 @@ ACTIVE_BATCH = """(SELECT id FROM batch WHERE started_at <= ?
                    ORDER BY started_at DESC, id DESC LIMIT 1)"""
 
 
-def record_image(timestamp, relative_path, dark):
+def record_image(timestamp, relative_path, dark, *, with_batch=False):
     ts = timestamp.isoformat(timespec="seconds")
     window = timedelta(seconds=60)
     lower = (timestamp - window).isoformat(timespec="seconds")
     upper = (timestamp + window).isoformat(timespec="seconds")
     with database() as db:
-        return db.execute(f"""
+        image_id = db.execute(f"""
             INSERT INTO image_log(batch_id, ts, path, is_dark, sensor_log_id)
             VALUES ({ACTIVE_BATCH}, ?, ?, ?, (
                 SELECT id FROM sensor_log WHERE ts BETWEEN ? AND ?
                 ORDER BY abs(strftime('%s', ts) - strftime('%s', ?)), id LIMIT 1
             ))
         """, (ts, ts, ts, relative_path, int(dark), lower, upper, ts)).lastrowid
+        if with_batch:
+            batch_id, = db.execute("SELECT batch_id FROM image_log WHERE id=?",
+                                   (image_id,)).fetchone()
+            return image_id, batch_id
+        return image_id
 
 
 def record_prediction(image_id, model, result):

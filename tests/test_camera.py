@@ -36,7 +36,7 @@ class CameraTest(unittest.TestCase):
             mock.patch.object(db, "DB_PATH", self.root / "data/mushroom.db"),
             mock.patch.object(capture, "ROOT", self.root),
             mock.patch.object(capture, "time", SimpleNamespace(monotonic=lambda: self.now)),
-            mock.patch.object(predictor, "_last_stage", "발생"),
+            mock.patch.object(predictor, "_vote", predictor.StageVote()),
             mock.patch.object(predictor, "predict", self.predict),
             mock.patch.object(api, "BASE_DIR", str(self.root)),
             mock.patch.object(api, "CAMERA_DIR", str(self.legacy)),
@@ -89,7 +89,7 @@ class CameraTest(unittest.TestCase):
                          [(1, 1, predictor.MODEL_NAME, "생육", 10, 90, 0, None, 3)])
         self.frame.mean.return_value = 120
         self.tick(300)
-        self.assertEqual(predictor.get_current_stage(), "생육")
+        self.assertEqual(predictor.get_current_stage(), "발생")
         self.predict.side_effect = ValueError()
         self.tick(600)
         self.predict.side_effect = None
@@ -97,6 +97,14 @@ class CameraTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT sensor_log_id,is_dark FROM image_log ORDER BY id"),
                          [(2, 1), (3, 0), (None, 0), (None, 0)])
         self.assertEqual(self.rows("SELECT image_id FROM prediction_log"), [(1,), (2,), (4,)])
+
+        self.assertEqual(predictor.get_current_stage(), "발생")
+        self.tick(1200)
+        self.assertEqual(predictor.get_current_stage(), "생육")
+        db.register_batch("새 주기", (self.start + timedelta(seconds=1500)).isoformat())
+        self.frame.mean.return_value = 1
+        self.tick(1500)
+        self.assertEqual(predictor.get_current_stage(), "발생")
 
     def test_no_overwrite_or_partial_file_and_db_failure(self):
         with mock.patch.object(db, "record_image", side_effect=sqlite3.Error()):
