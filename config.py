@@ -1,5 +1,9 @@
 RELAY_ACTIVE_LOW = True
 
+# 입상일을 1일차로 센 단계별 시작일과 전환 허용 폭
+STAGE_DAYS = {"발생": 1, "생육": 6, "수확": 13}
+STAGE_MARGIN_DAYS = 2
+
 class PinConfig:
    DHT11_DATA = 17
    CDS_DO = 27

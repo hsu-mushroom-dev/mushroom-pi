@@ -36,6 +36,8 @@ class CameraTest(unittest.TestCase):
             mock.patch.object(db, "DB_PATH", self.root / "data/mushroom.db"),
             mock.patch.object(capture, "ROOT", self.root),
             mock.patch.object(capture, "time", SimpleNamespace(monotonic=lambda: self.now)),
+            mock.patch.object(predictor, "datetime", SimpleNamespace(
+                now=lambda tz: self.start + timedelta(seconds=self.now))),
             mock.patch.object(predictor, "_vote", predictor.StageVote()),
             mock.patch.object(predictor, "predict", self.predict),
             mock.patch.object(api, "BASE_DIR", str(self.root)),
@@ -70,6 +72,13 @@ class CameraTest(unittest.TestCase):
         self.tick(3910)
         self.assertEqual(self.cam.next_due, 4200)
         self.assertEqual(self.predict.call_count, 13)
+
+    def test_first_day_keeps_raw_predictions(self):
+        db.register_batch("입상", self.start.isoformat())
+        for i in range(5):
+            self.tick(300 * i)
+        self.assertEqual(predictor.get_stage_decision(), ("발생", "date_limit"))
+        self.assertEqual(self.rows("SELECT stage, p_grow FROM prediction_log"), [("생육", 90)] * 5)
 
     def test_batch_nearest_dark_and_prediction(self):
         batch = db.register_batch("a", "2027-01-01")

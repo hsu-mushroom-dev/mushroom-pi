@@ -24,8 +24,12 @@ def _model():
 
 
 def get_current_stage():
+    return get_stage_decision()[0]
+
+
+def get_stage_decision():
     with _lock:
-        return _vote.stage
+        return _vote.decide(datetime.now(db.KST))
 
 
 def restore_stage():
@@ -39,18 +43,18 @@ def restore_stage():
         _vote = vote
 
 
-def select_batch(batch_id):
+def select_batch(batch_id, started_at=None):
     global _vote
     with _lock:
-        if _vote.batch_id != batch_id:
-            _vote = StageVote(batch_id)
+        if (_vote.batch_id, _vote.started_at) != (batch_id, started_at):
+            _vote = StageVote(batch_id, started_at)
 
 
-def update_stage(result):
+def update_stage(result, timestamp=None):
     stage = result["stage"]
     with _lock:
         # 저장된 확률(%, 소수 첫째 자리)로 재생할 때도 경계값을 똑같이 처리한다.
-        _vote.add(stage, result["all_probs"].get(stage))
+        _vote.add(stage, result["all_probs"].get(stage), timestamp or datetime.now(db.KST))
 
 
 def predict(image_path):

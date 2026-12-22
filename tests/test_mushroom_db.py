@@ -80,7 +80,7 @@ class DatabaseTest(unittest.TestCase):
         manual = dict(manual_mode=True, fan=True, humidifier=True, led=True)
         with mock.patch.object(db, "time", SimpleNamespace(monotonic=lambda: self.clock)), \
                 mock.patch("alerts.time", SimpleNamespace(monotonic=lambda: self.clock)), \
-                mock.patch.object(controller, "get_current_stage", return_value="생육"), \
+                mock.patch.object(controller, "get_stage_decision", return_value=("생육", "model")), \
                 mock.patch.object(controller, "SensorData", side_effect=lambda **kw:
                                   SimpleNamespace(timestamp=1767225600 + self.clock, **kw)), \
                 mock.patch.object(controller, "load_manual_control", return_value=manual), \

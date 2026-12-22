@@ -70,15 +70,15 @@ def store(frame, timestamp):
     dark = frame.mean() < DARK_THRESHOLD
     image_id = None
     try:
-        image_id, batch_id = db.record_image(timestamp, relative, dark, with_batch=True)
-        predictor.select_batch(batch_id)
+        image_id, batch_id, start = db.record_image(timestamp, relative, dark, with_batch=True)
+        predictor.select_batch(batch_id, start)
     except Exception as exc:
         print(f"[image_log] {relative}: {exc}")
 
     try:
         result = predictor.predict(str(path))
         if not dark:
-            predictor.update_stage(result)
+            predictor.update_stage(result, timestamp)
         if image_id is not None:
             db.record_prediction(image_id, predictor.MODEL_NAME, result)
     except Exception as exc:
