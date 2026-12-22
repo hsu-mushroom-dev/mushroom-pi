@@ -63,6 +63,8 @@ async function request<T>(
 		if (res.status === 429)
 			throw new ApiError("5분 후 다시 시도해 주세요", 429);
 	}
+	if (res.status === 404 && path.startsWith("alerts?"))
+		throw new ApiError("경고 이력 준비 중", 404);
 	if (!res.ok)
 		throw new ApiError(
 			res.status === 404 ? "데이터 수집 준비 중" : "요청에 실패했어요",
