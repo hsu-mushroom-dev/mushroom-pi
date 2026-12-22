@@ -70,10 +70,10 @@
 
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| `temperature` | float | 온도 (°C). 읽기 실패 시 `0.0` |
-| `humidity` | float | 습도 (%). 읽기 실패 시 `0.0` |
-| `co2` | int | CO2 (ppm). 읽기 실패 시 `0` |
-| `light` | int | 조도 (lux 환산값, 정수로 잘림) |
+| `temperature` | float 또는 null | 온도 (°C) |
+| `humidity` | float 또는 null | 습도 (%) |
+| `co2` | int 또는 null | CO2 (ppm) |
+| `light` | int 또는 null | 조도 (lux 환산값, 정수로 잘림) |
 | `growth_stage` | string | `발생단계` · `생육단계` · `수확단계` |
 | `system_status` | string | `정상` · `주의` · `위험` (파일 없으면 `대기`) |
 | `disease_status` | string | 항상 `정상` (병해 판정 기능 없음, 자리만 있음) |
@@ -82,7 +82,7 @@
 | `camera_image_url` | string \| null | 최신 이미지 주소 |
 | `timestamp` | float | controller가 `status.json`을 쓴 시각 (Unix 초) |
 
-> ⚠️ **읽기 실패가 `0`으로 바뀝니다.** 온도 `0.0`이 실제 값인지 실패인지 구분할 수 없습니다. 새 API에서는 `null`로 내려 주세요.
+> 측정 실패나 상태 파일 누락 시 해당 센서 값은 `null`입니다. 실제 0은 유지합니다.
 > ⚠️ `status.json`에는 `alerts`, `actions`(경고·조치 문구)도 있지만 **이 API에서는 빠집니다.** 대시보드에 필요하면 새 엔드포인트로 제공합니다.
 
 **응답 500** (파일 읽기 오류): 위와 같은 형식에 기본값, `system_status: "주의"`, `disease_status: "확인 필요"`.
@@ -182,6 +182,8 @@ curl -X POST http://mushroom-pi:5001/api/settings \
 | 오류 | HTTP 상태 코드 + `{"error": "메시지"}` (`400`, `401`, `404`, `429`, `500`) |
 | 권한 | 조회(GET)는 공개. **조작(`/api/control`, `/api/settings`)은 `Authorization: Bearer <token>` 필요** |
 
+수집 DB가 아직 없으면 기록과 사진은 빈 목록으로, 생육은 활성 주기 없음으로 처리합니다. 기존 DB 읽기 오류는 503입니다.
+
 ### 엔드포인트
 
 | 메서드 | 경로 | 권한 | 스프린트 |
@@ -236,7 +238,7 @@ curl -X POST http://mushroom-pi:5001/api/settings \
 
 ### GET `/api/history?from=&to=&step=`
 
-`step`(초)을 생략하면 서버가 **1,000점 이하**가 되게 정합니다. 구간 평균값을 돌려줍니다.
+필수 정수 초 범위 [from, to)에서 from=0은 첫 기록부터입니다. 양의 정수 step은 생략하거나 너무 작으면 1,000점 이하가 되도록 조정하며 실제 값을 반환합니다. t는 구간 시작입니다. 센서별로 NULL을 제외하고 평균을 내며 전부 NULL이면 null입니다. 기록 사이의 연속 빈 구간은 첫 칸에만 전체 null 점을 둡니다. 잘못된 조회 인자는 400과 `{"error":"..."}`를 반환합니다.
 
 ```json
 { "from": 1799562000, "to": 1799648400, "step": 300,
@@ -245,17 +247,19 @@ curl -X POST http://mushroom-pi:5001/api/settings \
 
 ### GET `/api/stream`
 
-`multipart/x-mixed-replace` MJPEG, 5fps 내외, 1280×720 이하. 웹에서는 `<img src>`로 표시합니다. 동시 시청자가 많으면 해상도를 낮출 수 있습니다.
+`multipart/x-mixed-replace` MJPEG, 약 5fps, 1280×720 이하. 같은 사용자로 실행하는 controller와 서버가 /dev/shm에서 시청 중에만 영상을 공유합니다. 카메라 미응답 또는 서버 프로세스당 8명 초과 시 503입니다. 마지막 프레임이 2초를 넘으면 연결을 종료합니다.
 
 ### GET `/api/images?limit=50&before=`
 
-5분 간격 촬영 사진 목록 (최신순).
+실제 파일이 있는 사진만 최신순으로 반환합니다. limit 기본 50, 최대 100입니다. 같은 초에는 id 오름차순으로 1µs씩 더해 t를 구분합니다. 다음 사진이 있으면 마지막 t를 next_before로 반환하고 없으면 null입니다. 다음 요청에 이 값을 그대로 before로 보내면 그보다 이전 사진만 반환합니다.
 
 ```json
 { "images": [ { "t": 1799648100, "url": "https://.../api/camera/20270112_141500.jpg" } ], "next_before": 1799633100 }
 ```
 
 ### GET `/api/growth`
+
+활성 재배 주기가 없으면 404와 `{"error":"..."}`를 반환합니다. 분석 전에는 points가 빈 배열입니다. 아래는 분석 후 예시입니다.
 
 ```json
 { "batch": { "id": 1, "name": "1주기", "start_t": 1799366400 },

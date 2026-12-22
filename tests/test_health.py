@@ -31,7 +31,7 @@ class HealthTest(unittest.TestCase):
         routes = {}
         flask = mock.Mock()
         flask.Flask.return_value.route.side_effect = (
-            lambda path, methods: lambda fn: routes.setdefault((path, tuple(methods)), fn)
+            lambda path, methods=("GET",): lambda fn: routes.setdefault((path, tuple(methods)), fn)
         )
         flask.jsonify.side_effect = lambda data: (data, 200)
         with mock.patch.dict(sys.modules, flask=flask):
