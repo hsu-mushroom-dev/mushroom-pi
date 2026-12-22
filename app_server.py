@@ -6,27 +6,22 @@ import traceback
 import subprocess
 import sys
 import signal
-import atexit
-
-try:
-    from camera.capture import CameraCapture
-except Exception:
-    CameraCapture = None
+from contextlib import closing
+from pathlib import Path
+import re
+import sqlite3
+from urllib.parse import quote
 
 app = Flask(__name__)
 
-BASE_DIR = "/home/pi/mushroom"
+BASE_DIR = str(Path(__file__).resolve().parent)
 STATUS_FILE = os.path.join(BASE_DIR, "status.json")
 MANUAL_FILE = os.path.join(BASE_DIR, "manual_control.json")
 CONTROLLER_FILE = os.path.join(BASE_DIR, "controller.py")
 
 CAMERA_DIR = os.path.join(BASE_DIR, "camera", "captures")
-CAMERA_CAPTURE_INTERVAL = 5
 
 controller_process = None
-camera_capture = None
-last_camera_path = None
-last_capture_time = 0
 
 
 def load_manual_control():
@@ -99,72 +94,55 @@ def stop_controller():
     controller_process = None
 
 
-def setup_camera():
-    global camera_capture
-
-    if CameraCapture is None:
-        print("[AppServer] CameraCapture import 실패")
-        camera_capture = None
-        return
-
+def safe_image(root, relative):
+    path = Path(root) / relative
     try:
-        os.makedirs(CAMERA_DIR, exist_ok=True)
-        camera_capture = CameraCapture()
-        camera_capture.setup()
-        print("[AppServer] 카메라 초기화 완료")
-    except Exception as e:
-        camera_capture = None
-        print(f"[AppServer] 카메라 초기화 실패: {e}")
+        if path.is_file() and path.resolve() == path.absolute():
+            return path
+    except (OSError, RuntimeError):
+        pass
+    return None
 
 
-def capture_latest_image_if_needed():
-    global last_camera_path, last_capture_time
+LEGACY_NAME = re.compile(r"[^/\\:\x00-\x1f]+\.(?:jpg|jpeg|png)", re.I)
 
-    if camera_capture is None:
-        return
 
-    now = time.time()
-
-    if last_camera_path is not None and now - last_capture_time < CAMERA_CAPTURE_INTERVAL:
-        return
-
-    try:
-        last_camera_path = camera_capture.capture()
-        last_capture_time = now
-        print(f"[AppServer] 최신 이미지 촬영 완료: {last_camera_path}")
-    except Exception as e:
-        print(f"[AppServer] 카메라 촬영 실패: {e}")
+def legacy_image(name):
+    if LEGACY_NAME.fullmatch(name):
+        return safe_image(CAMERA_DIR, name)
+    return None
 
 
 def find_latest_image():
-    if not os.path.isdir(CAMERA_DIR):
+    root = Path(BASE_DIR)
+    uri = (root / "data/mushroom.db").as_uri() + "?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=0.05)) as db:
+            for (path,) in db.execute("SELECT path FROM image_log ORDER BY ts DESC, id DESC"):
+                if not isinstance(path, str):
+                    continue
+                match = re.fullmatch(r"data/images/([0-9]{4}-[0-9]{2}-[0-9]{2})/([0-9]{6}\.jpg)", path)
+                if match and safe_image(root, path):
+                    return match[1].replace("-", "") + "_" + match[2]
+    except (sqlite3.Error, OSError):
+        pass
+
+    try:
+        # 기존 사진 수천 장의 절대 경로를 요청마다 모두 해석하지 않는다.
+        with os.scandir(CAMERA_DIR) as entries:
+            images = (entry for entry in entries if LEGACY_NAME.fullmatch(entry.name)
+                      and entry.is_file(follow_symlinks=False))
+            latest = max(images, key=lambda entry: entry.stat().st_mtime, default=None)
+        return latest.name if latest and legacy_image(latest.name) else None
+    except OSError:
         return None
-
-    images = [
-        f for f in os.listdir(CAMERA_DIR)
-        if f.lower().endswith((".jpg", ".jpeg", ".png"))
-    ]
-
-    if not images:
-        return None
-
-    latest = max(
-        images,
-        key=lambda f: os.path.getmtime(os.path.join(CAMERA_DIR, f))
-    )
-
-    return latest
 
 
 def get_latest_camera_image_url():
-    capture_latest_image_if_needed()
-
     latest = find_latest_image()
-
-    if latest is None:
-        return None
-
-    return f"{request.host_url.rstrip('/')}/api/camera/{latest}"
+    if latest:
+        return f"{request.host_url.rstrip('/')}/api/camera/{quote(latest)}"
+    return None
 
 
 def load_status_json():
@@ -235,7 +213,15 @@ def index():
 
 @app.route("/api/camera/<filename>", methods=["GET"])
 def camera_image(filename):
-    return send_from_directory(CAMERA_DIR, filename)
+    match = re.fullmatch(r"([0-9]{4})([0-9]{2})([0-9]{2})_([0-9]{6}\.jpg)", filename)
+    if match:
+        day = "-".join(match.groups()[:3])
+        path = safe_image(BASE_DIR, f"data/images/{day}/{match[4]}")
+        if path:
+            return send_from_directory(str(path.parent), path.name)
+    if legacy_image(filename):
+        return send_from_directory(CAMERA_DIR, filename)
+    return "", 404
 
 
 @app.route("/api/status", methods=["GET"])
@@ -322,5 +308,4 @@ def settings():
 
 
 if __name__ == "__main__":
-    setup_camera()
     app.run(host="::", port=5001)

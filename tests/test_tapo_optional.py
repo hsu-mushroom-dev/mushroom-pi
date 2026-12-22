@@ -70,8 +70,7 @@ FAKES = {
     "sensor": fake("sensor"),
     "sensor.sensor_data": fake("sensor.sensor_data", SensorData=object),
     "ai": fake("ai"),
-    "ai.predictor": fake("ai.predictor", get_current_stage=lambda: "생육단계",
-                         capture_and_predict=lambda: None),
+    "ai.predictor": fake("ai.predictor", get_current_stage=lambda: "생육단계"),
 }
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 with mock.patch.dict(sys.modules, FAKES):

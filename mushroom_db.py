@@ -90,6 +90,37 @@ def register_batch(name, started_at, note=None, path=None):
                           (name, ts, note)).lastrowid
 
 
+ACTIVE_BATCH = """(SELECT id FROM batch WHERE started_at <= ?
+                   AND (harvested_at IS NULL OR harvested_at > ?)
+                   ORDER BY started_at DESC, id DESC LIMIT 1)"""
+
+
+def record_image(timestamp, relative_path, dark):
+    ts = timestamp.isoformat(timespec="seconds")
+    window = timedelta(seconds=60)
+    lower = (timestamp - window).isoformat(timespec="seconds")
+    upper = (timestamp + window).isoformat(timespec="seconds")
+    with database() as db:
+        return db.execute(f"""
+            INSERT INTO image_log(batch_id, ts, path, is_dark, sensor_log_id)
+            VALUES ({ACTIVE_BATCH}, ?, ?, ?, (
+                SELECT id FROM sensor_log WHERE ts BETWEEN ? AND ?
+                ORDER BY abs(strftime('%s', ts) - strftime('%s', ?)), id LIMIT 1
+            ))
+        """, (ts, ts, ts, relative_path, int(dark), lower, upper, ts)).lastrowid
+
+
+def record_prediction(image_id, model, result):
+    probs = result["all_probs"]
+    with database() as db:
+        db.execute("""
+            INSERT INTO prediction_log(
+                image_id, model, stage, p_occur, p_grow, p_harvest, area_ratio, elapsed_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+        """, (image_id, model, result["stage"], probs["발생"], probs["생육"],
+              probs["수확"], round(result["elapsed_ms"])))
+
+
 class SensorLogger:
     def __init__(self, path=None):
         self.path = path
@@ -104,14 +135,12 @@ class SensorLogger:
         ts = datetime.fromtimestamp(data.timestamp, KST).isoformat(timespec="seconds")
         try:
             with database(self.path) as db:
-                db.execute("""
+                db.execute(f"""
                     INSERT INTO sensor_log (
                         batch_id, ts, temperature, humidity, co2, lux, lux_raw,
                         fan, led, humidifier, stage, control_status, manual_mode
                     ) VALUES (
-                        (SELECT id FROM batch WHERE started_at <= ?
-                         AND (harvested_at IS NULL OR harvested_at > ?)
-                         ORDER BY started_at DESC, id DESC LIMIT 1),
+                        {ACTIVE_BATCH},
                         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                     )
                 """, (ts, ts, ts, data.temperature, data.humidity, data.co2,
