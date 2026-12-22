@@ -73,7 +73,7 @@ sudo reboot
 - 첫 번째 터미널에서 `python controller.py`로 측정과 제어를 시작합니다.
 - 두 번째 터미널에서 `python app_server.py`로 API 서버를 실행합니다. 포트는 `5001`입니다.
 
-[자동 실행 설정](deploy/README.md)은 실제 Pi에서 아직 검증하지 않았습니다.
+부팅할 때 자동으로 실행하려면 [자동 실행 설정](deploy/README.md)을 따릅니다. 실제 Pi에서 설치와 재부팅을 확인했습니다.
 
 ## PC에서 웹과 테스트 실행하기
 
