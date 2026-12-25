@@ -1,0 +1,42 @@
+---
+- name: Roll back Docker Compose web/API stack to host mushroom-api.service
+  hosts: edge_pi
+  become: true
+
+  vars:
+    root_dir: "{{ mushroom_root | default('/home/pi/mushroom') }}"
+    compose_file: "{{ root_dir }}/deploy/docker/docker-compose.yml"
+
+  tasks:
+    - name: Stop Docker Compose stack including tunnel profile
+      ansible.builtin.command:
+        cmd: "docker compose -f {{ compose_file }} --profile tunnel down"
+      failed_when: false
+      changed_when: true
+
+    - name: Re-enable and start host mushroom-api.service
+      ansible.builtin.systemd:
+        name: mushroom-api.service
+        enabled: true
+        state: started
+
+    - name: Wait for host Flask /api/health on port 5001
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:5001/api/health"
+        status_code: 200
+      register: legacy_health
+      retries: 10
+      delay: 2
+      until: legacy_health.status == 200
+
+    - name: Check host mushroom.service status
+      ansible.builtin.command: systemctl is-active mushroom.service
+      register: controller_state
+      changed_when: false
+      failed_when: false
+
+    - name: Print rollback result
+      ansible.builtin.debug:
+        msg:
+          - "legacy_api_health={{ legacy_health.status }}"
+          - "host_mushroom_service={{ controller_state.stdout | default('unknown') }}"

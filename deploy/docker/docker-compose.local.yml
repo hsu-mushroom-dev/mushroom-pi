@@ -1,0 +1,27 @@
+services:
+  flask-api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.api
+    image: mushroom-api:local
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-dev-admin-1234}
+      WEB_ORIGINS: http://localhost:8080
+      MUSHROOM_STATE_DIR: /state
+      TRUST_PROXY: "1"
+    volumes:
+      - ./local-runtime/state:/state
+      - ./local-runtime/data:/app/data
+      - ./local-runtime/captures:/app/camera/captures
+      - ./local-runtime/shm:/dev/shm/mushroom-1000
+
+  web-nginx:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.web
+      args:
+        VITE_USE_MOCK: "false"
+        VITE_API_BASE_URL: ""
+    image: mushroom-web:local
+    ports:
+      - "127.0.0.1:8080:80"

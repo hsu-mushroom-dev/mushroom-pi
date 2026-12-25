@@ -18,3 +18,10 @@ data/
 /web/dist/
 /web/.env*
 !/web/.env.example
+
+# DevOps 로컬 런타임 및 Ansible 비밀값
+deploy/docker/local-runtime/
+deploy/ansible/inventory/hosts.ini
+deploy/ansible/group_vars/all.yml
+deploy/ansible/group_vars/vault.yml
+deploy/ansible/.vault_pass

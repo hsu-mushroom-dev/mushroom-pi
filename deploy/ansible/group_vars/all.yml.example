@@ -1,0 +1,14 @@
+# 복사 후 all.yml로 사용하세요 (all.yml은 .gitignore 대상)
+mushroom_root: /home/pi/mushroom
+mushroom_user: pi
+mushroom_shm_dir: /dev/shm/mushroom-1000
+web_port: 8080
+web_origins: ""
+enable_tunnel_profile: true
+# true로 설정하면 templates/docker.env.j2로 Pi의 deploy/docker/.env를 자동 생성합니다.
+manage_env_file: false
+ghcr_owner: hsu-mushroom-dev
+web_image: "ghcr.io/hsu-mushroom-dev/mushroom-web:latest"
+api_image: "ghcr.io/hsu-mushroom-dev/mushroom-api:latest"
+# true로 바꾸면 기존 systemd mushroom-api.service를 중지·비활성화합니다 (포트 5001 충돌 방지).
+disable_legacy_api_service: false

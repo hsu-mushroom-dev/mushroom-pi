@@ -18,9 +18,14 @@ from mushroom_db import KST
 
 app = Flask(__name__)
 
+if os.getenv("TRUST_PROXY") == "1":
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
 BASE_DIR = str(Path(__file__).resolve().parent)
-STATUS_FILE = os.path.join(BASE_DIR, "status.json")
-MANUAL_FILE = os.path.join(BASE_DIR, "manual_control.json")
+STATE_DIR = os.getenv("MUSHROOM_STATE_DIR", BASE_DIR)
+STATUS_FILE = os.path.join(STATE_DIR, "status.json")
+MANUAL_FILE = os.path.join(STATE_DIR, "manual_control.json")
 CONTROLLER_FILE = os.path.join(BASE_DIR, "controller.py")
 
 CAMERA_DIR = os.path.join(BASE_DIR, "camera", "captures")

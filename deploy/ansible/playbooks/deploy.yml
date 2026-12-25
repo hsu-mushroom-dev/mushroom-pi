@@ -1,0 +1,117 @@
+---
+- name: Deploy mushroom-pi Docker Compose stack to Raspberry Pi 5
+  hosts: edge_pi
+  become: false
+
+  vars:
+    root_dir: "{{ mushroom_root | default('/home/pi/mushroom') }}"
+    compose_dir: "{{ root_dir }}/deploy/docker"
+    compose_file: "{{ compose_dir }}/docker-compose.yml"
+    env_file: "{{ compose_dir }}/.env"
+    tunnel_args: "{{ '--profile tunnel' if (enable_tunnel_profile | default(false) | bool) else '' }}"
+    resolved_web_image: "{{ web_image | default('ghcr.io/hsu-mushroom-dev/mushroom-web:latest') }}"
+    resolved_api_image: "{{ api_image | default('ghcr.io/hsu-mushroom-dev/mushroom-api:latest') }}"
+    ghcr_user: "{{ ghcr_username | default(vault_ghcr_username | default('')) }}"
+    ghcr_pass: "{{ ghcr_token | default(vault_ghcr_token | default('')) }}"
+
+  tasks:
+    - name: Ensure remote compose directory exists
+      ansible.builtin.file:
+        path: "{{ compose_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Sync docker-compose.yml to Pi
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../docker/docker-compose.yml"
+        dest: "{{ compose_file }}"
+        mode: "0644"
+
+    - name: Render production .env file from template when managed by Ansible
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/docker.env.j2"
+        dest: "{{ env_file }}"
+        mode: "0600"
+      when: manage_env_file | default(false) | bool
+      no_log: true
+
+    - name: Check that production .env file exists on Pi
+      ansible.builtin.stat:
+        path: "{{ env_file }}"
+      register: remote_env
+      when: not (manage_env_file | default(false) | bool)
+
+    - name: Fail if production .env file is missing
+      ansible.builtin.assert:
+        that:
+          - remote_env.stat.exists
+        fail_msg: "{{ env_file }} 파일이 없습니다. manage_env_file=true로 템플릿 렌더링하거나 deploy/docker/.env.example을 복사해 비밀값을 먼저 설정하세요."
+      when: not (manage_env_file | default(false) | bool)
+
+    - name: Pull latest container images with optional GHCR login
+      block:
+        - name: Login to GHCR when credentials are provided
+          ansible.builtin.command:
+            cmd: "docker login ghcr.io -u {{ ghcr_user }} --password-stdin"
+            stdin: "{{ ghcr_pass }}"
+          when:
+            - ghcr_user | length > 0
+            - ghcr_pass | length > 0
+          no_log: true
+          changed_when: false
+
+        - name: Pull latest container images
+          ansible.builtin.command:
+            cmd: "docker compose -f {{ compose_file }} --env-file {{ env_file }} {{ tunnel_args }} pull"
+          environment:
+            WEB_IMAGE: "{{ resolved_web_image }}"
+            API_IMAGE: "{{ resolved_api_image }}"
+          changed_when: true
+      always:
+        - name: Logout from GHCR to avoid leaving registry credentials on Pi
+          ansible.builtin.command:
+            cmd: docker logout ghcr.io
+          when:
+            - ghcr_user | length > 0
+            - ghcr_pass | length > 0
+          failed_when: false
+          changed_when: false
+
+    - name: Start or update Docker Compose services
+      ansible.builtin.command:
+        cmd: "docker compose -f {{ compose_file }} --env-file {{ env_file }} {{ tunnel_args }} up -d --remove-orphans"
+      environment:
+        WEB_IMAGE: "{{ resolved_web_image }}"
+        API_IMAGE: "{{ resolved_api_image }}"
+      changed_when: true
+
+    - name: Wait for Nginx /healthz endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ web_port | default(8080) }}/healthz"
+        status_code: 200
+      register: nginx_health
+      retries: 10
+      delay: 3
+      until: nginx_health.status == 200
+
+    - name: Wait for Flask /api/health endpoint through Nginx
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ web_port | default(8080) }}/api/health"
+        status_code: 200
+      register: api_health
+      retries: 10
+      delay: 3
+      until: api_health.status == 200
+
+    - name: Check host mushroom.service status
+      ansible.builtin.command: systemctl is-active mushroom.service
+      register: controller_state
+      changed_when: false
+      failed_when: false
+
+    - name: Report deployment result
+      ansible.builtin.debug:
+        msg:
+          - "nginx_health={{ nginx_health.status }}"
+          - "api_health={{ api_health.status }}"
+          - "host_mushroom_service={{ controller_state.stdout | default('unknown') }}"

@@ -1,0 +1,33 @@
+---
+- name: Manage host systemd controller service and optional legacy API cutover
+  hosts: edge_pi
+  become: true
+
+  tasks:
+    - name: Deploy mushroom.service unit file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../mushroom.service"
+        dest: /etc/systemd/system/mushroom.service
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Flush handlers before enabling services
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure mushroom controller service is enabled and running
+      ansible.builtin.systemd:
+        name: mushroom.service
+        enabled: true
+        state: started
+
+    - name: Stop and disable legacy mushroom-api.service during Docker cutover
+      ansible.builtin.systemd:
+        name: mushroom-api.service
+        enabled: false
+        state: stopped
+      when: disable_legacy_api_service | default(false) | bool
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
