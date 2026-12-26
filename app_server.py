@@ -143,6 +143,7 @@ def load_status_json():
             "co2": None,
             "light": None,
             "growth_stage": "생육단계",
+            "stage_source": None,
             "system_status": "대기",
             "humidifier_available": False,
             "status_reasons": [],
@@ -177,6 +178,7 @@ def load_status_json():
         "co2": sensor_value(data.get("co2"), int),
         "light": sensor_value(data.get("light"), int),
         "growth_stage": stage,
+        "stage_source": data.get("stage_source"),
 
         "system_status": control_status,
         "humidifier_available": bool(data.get("humidifier_available", True)),

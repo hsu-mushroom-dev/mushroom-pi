@@ -58,6 +58,7 @@
   "co2": 956,
   "light": 0,
   "growth_stage": "생육단계",
+  "stage_source": "model",
   "system_status": "주의",
   "disease_status": "정상",
   "humidifier": true,
@@ -76,6 +77,7 @@
 | `co2` | int | CO2 (ppm). 읽기 실패 시 `null` |
 | `light` | int | 조도 (lux, 정수). 읽기 실패 시 `null` |
 | `growth_stage` | string | `발생단계` · `생육단계` · `수확단계` |
+| `stage_source` | string 또는 null | 현재 제어 단계의 근거. `model`은 모델 다수결, `date_limit`은 입상일 기준 단계(범위 밖 또는 첫 과반 전). 대기·이전 상태 파일·주기 미등록의 첫 과반 전에는 `null` |
 | `system_status` | string | `정상` · `주의` · `위험` (파일 없으면 `대기`) |
 | `disease_status` | string | 항상 `정상` (병해 판정 기능 없음, 자리만 있음) |
 | `humidifier` · `fan` · `led` | bool | 장치 상태 (controller가 마지막으로 적용한 값) |
@@ -194,7 +196,7 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
 ```json
 {
   "temperature": 20.4, "humidity": null, "co2": 956, "light": 0,
-  "growth_stage": "생육단계", "system_status": "주의",
+  "growth_stage": "생육단계", "stage_source": "model", "system_status": "주의",
   "humidifier": true, "fan": true, "led": false,
   "camera_image_url": "https://.../api/camera/20270112_142000.jpg",
   "timestamp": 1799648400.2,

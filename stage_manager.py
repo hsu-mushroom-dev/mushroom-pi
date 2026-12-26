@@ -2,6 +2,7 @@ import json
 import os
 from datetime import date
 from enum import Enum
+from config import STAGE_DAYS
 
 STATE_FILE = "stage_state.json"
 
@@ -10,11 +11,13 @@ class Stage(Enum):
     GROWING = "생육"
     HARVEST = "수확"
 
-STAGE_DAYS = {
-    Stage.PINNING : (1,  5),
-    Stage.GROWING : (6,  12),
-    Stage.HARVEST : (13, 9999),
-}
+
+def stage_for_day(days: int) -> str:
+    if days >= STAGE_DAYS["수확"]:
+        return Stage.HARVEST.value
+    if days >= STAGE_DAYS["생육"]:
+        return Stage.GROWING.value
+    return Stage.PINNING.value
 
 class StageManager:
 
@@ -37,11 +40,7 @@ class StageManager:
         return (date.today() - self._start_date).days + 1
 
     def current_stage(self) -> Stage:
-        days = self.elapsed_days()
-        for stage, (start, end) in STAGE_DAYS.items():
-            if start <= days <= end:
-                return stage
-        return Stage.HARVEST
+        return Stage(stage_for_day(self.elapsed_days()))
 
     def status(self) -> dict:
         days  = self.elapsed_days()
@@ -55,9 +54,9 @@ class StageManager:
 
     def _next_stage_info(self, stage: Stage, days: int) -> str:
         if stage == Stage.PINNING:
-            return f"생육 전환까지 {6 - days}일"
+            return f"생육 전환까지 {STAGE_DAYS['생육'] - days}일"
         elif stage == Stage.GROWING:
-            return f"수확 전환까지 {6 - days}일"
+            return f"수확 전환까지 {STAGE_DAYS['수확'] - days}일"
         else:
             return "수확 단계"
 

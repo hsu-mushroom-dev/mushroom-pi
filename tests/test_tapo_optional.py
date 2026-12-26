@@ -70,7 +70,7 @@ FAKES = {
     "sensor": fake("sensor"),
     "sensor.sensor_data": fake("sensor.sensor_data", SensorData=object),
     "ai": fake("ai"),
-    "ai.predictor": fake("ai.predictor", get_current_stage=lambda: "생육단계"),
+    "ai.predictor": fake("ai.predictor", get_stage_decision=lambda: ("생육", "model")),
 }
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 with mock.patch.dict(sys.modules, FAKES):
@@ -202,6 +202,7 @@ class TapoOptionalTest(unittest.TestCase):
     def test_status_reports_real_state(self):
         result = controller.ControlResult("생육단계", controller.ControlStatus.OK,
                                           controller.ActuatorState(humidifier=True))
+        result.stage_source = "date_limit"
         result.alerts = ["온도", "습도", "조도"]
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "status.json")
@@ -210,6 +211,7 @@ class TapoOptionalTest(unittest.TestCase):
             with mock.patch.object(app_server, "STATUS_FILE", path), \
                     mock.patch.object(app_server, "get_latest_camera_image_url", return_value=None):
                 response = app_server.status()
+            self.assertEqual(response["stage_source"], "date_limit")
             self.assertIs(response["humidifier_available"], False)
             self.assertEqual(response["status_reasons"], ["가습기 플러그 연결 안 됨", "온도", "습도"])
             with open(path, encoding="utf-8") as f:
@@ -248,6 +250,7 @@ class TapoOptionalTest(unittest.TestCase):
             with open(app_server.STATUS_FILE, "w", encoding="utf-8") as f:
                 json.dump({"growth_stage": "수확"}, f)
             old = app_server.status()
+            self.assertIsNone(old["stage_source"])
             self.assertEqual(old["growth_stage"], "수확단계")
             self.assertIs(old["humidifier_available"], True)
             self.assertEqual(old["status_reasons"], [])

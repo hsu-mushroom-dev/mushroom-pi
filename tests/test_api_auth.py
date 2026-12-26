@@ -203,7 +203,7 @@ class ControlTest(unittest.TestCase):
 
         clock.sleep = sleep
         with mock.patch.multiple(controller, MANUAL_FILE=self.manual, STATUS_FILE=self.status,
-                                 time=clock, get_current_stage=lambda: "생육"), mock.patch("builtins.print"):
+                                 time=clock, get_stage_decision=lambda: ("생육", "model")), mock.patch("builtins.print"):
             self.assertEqual(controller.load_manual_control(), {})
             controller.wait_for_commands(ctrl, data, {})
             self.assertEqual(self.now, 106)

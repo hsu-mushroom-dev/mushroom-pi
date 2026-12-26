@@ -22,7 +22,7 @@ import board
 import neopixel
 from tapo_plug import TapoHumidifier
 import asyncio
-from ai.predictor import get_current_stage
+from ai.predictor import get_stage_decision
 from camera.capture import CameraCapture
 
 #우선순위
@@ -68,6 +68,7 @@ class ControlResult:
     timestamp : float     = field(default_factory=time.time)
     manual_mode: bool = False
     manual_until: Optional[float] = None
+    stage_source: Optional[str] = None
 
     def print_report(self):
         print(f"\n{'-'*50}")
@@ -96,10 +97,6 @@ class MushroomController:
         self._co2_failed_since = None
         self._tapo_humidifier = TapoHumidifier()
     
-    #현재 단계
-    def _current_stage_name(self) -> str:
-        return get_current_stage()
-
     #GPIO/LED/가습기 초기화
     def setup(self) -> None:
         if self.use_gpio:
@@ -118,7 +115,7 @@ class MushroomController:
 
     #센서 데이터 통합 판단
     def evaluate(self, data: SensorData, manual=None) -> ControlResult:
-        stage    = self._current_stage_name()
+        stage, source = get_stage_decision()
         p        = self._mushroom_profile[stage]
         actuator = ActuatorState()
         alerts   = []
@@ -142,7 +139,7 @@ class MushroomController:
             actions.append("수동 제어 모드 적용")
             status = _escalate(status, ControlStatus.WARNING)
 
-        return ControlResult(stage=stage, status=status,
+        return ControlResult(stage=stage, stage_source=source, status=status,
                              manual_mode=bool(manual), manual_until=manual.get("manual_until"),
                              timestamp=data.timestamp,
                              actuator=actuator, alerts=alerts, actions=actions)
@@ -351,6 +348,7 @@ def save_status(temp, humi, co2, lux, stage, result=None,
         "co2": co2,
         "light": lux,
         "growth_stage": stage,
+        "stage_source": result.stage_source if result else None,
 
         "system_status": system_status,
         "disease_status": "정상",

@@ -191,9 +191,11 @@ def record_image(timestamp, relative_path, dark, *, with_batch=False):
             ))
         """, (ts, ts, ts, relative_path, int(dark), lower, upper, ts)).lastrowid
         if with_batch:
-            batch_id, = db.execute("SELECT batch_id FROM image_log WHERE id=?",
-                                   (image_id,)).fetchone()
-            return image_id, batch_id
+            batch_id, start = db.execute("""
+                SELECT i.batch_id, b.started_at FROM image_log i
+                LEFT JOIN batch b ON b.id = i.batch_id WHERE i.id=?
+            """, (image_id,)).fetchone()
+            return image_id, batch_id, start
         return image_id
 
 
