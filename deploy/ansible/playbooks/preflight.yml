@@ -6,6 +6,8 @@
 
   vars:
     root_dir: "{{ mushroom_root | default('/home/pi/mushroom') }}"
+    state_dir: "{{ mushroom_state_dir | default(root_dir + '/state') }}"
+    shm_dir: "{{ mushroom_shm_dir | default('/dev/shm/mushroom-1000') }}"
 
   tasks:
     - name: Check systemd service states
@@ -28,8 +30,11 @@
         path: "{{ item }}"
       loop:
         - "{{ root_dir }}/status.json"
+        - "{{ state_dir }}/status.json"
         - "{{ root_dir }}/data/mushroom.db"
         - "{{ root_dir }}/deploy/docker/.env"
+        - /etc/tmpfiles.d/mushroom.conf
+        - "{{ shm_dir }}"
       register: key_files
 
     - name: Print preflight summary report
@@ -40,3 +45,4 @@
           - "disk_root={{ disk_df.stdout_lines[1] | default('unknown') }}"
           - "services={{ svc_states.results | map(attribute='item') | zip(svc_states.results | map(attribute='stdout')) | map('join', '=') | list }}"
           - "files={{ key_files.results | map(attribute='item') | zip(key_files.results | map(attribute='stat.exists')) | map('join', '=') | list }}"
+          - "shm_dir={{ key_files.results[-1].stat | default({}) | combine({'exists': key_files.results[-1].stat.exists | default(false)}) }}"

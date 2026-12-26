@@ -24,10 +24,10 @@ ansible-vault encrypt deploy/ansible/group_vars/vault.yml
 | 단계 | 플레이북 | 설명 |
 |---|---|---|
 | 사전 점검 | `preflight.yml` | 100% 읽기 전용. 아키텍처, RAM, 디스크, `systemd`/Docker 상태, DB·`.env` 확인 |
-| 초기 세팅 | `provision.yml` | 타임존 `Asia/Seoul`, Docker/Compose 설치, `docker` 그룹, 로그 로테이션, 공유 디렉터리 |
-| 제어기 관리 | `controller_systemd.yml` | 호스트 `mushroom.service` 유지 및 전환 시 기존 `mushroom-api.service` 중지·비활성화 |
+| 초기 세팅 | `provision.yml` | 타임존 `Asia/Seoul`, Docker/Compose 설치, `docker` 그룹, 로그 로테이션, `state/` 디렉터리, `/etc/tmpfiles.d/mushroom.conf` |
+| 제어기 관리 | `controller_systemd.yml` | 호스트 `mushroom.service` 유지, `MUSHROOM_STATE_DIR` drop-in 적용 및 전환 시 기존 `mushroom-api.service` 중지·비활성화 |
 | 운영 배포 | `deploy.yml` | `.env` 검증/렌더링 → GHCR 로그인·`pull`·로그아웃 → `up -d` → 헬스체크 |
-| 긴급 롤백 | `rollback.yml` | Docker 스택 중지 후 기존 `mushroom-api.service` 복구 및 `:5001/api/health` 확인 |
+| 긴급 롤백 | `rollback.yml` | Docker 스택 중지, `state-dir.conf` drop-in 제거 후 기존 `mushroom-api.service` 복구 및 `:5001/api/health` 확인 |
 
 ```bash
 export ANSIBLE_CONFIG=deploy/ansible/ansible.cfg
@@ -44,9 +44,9 @@ ansible-playbook -i deploy/ansible/inventory/hosts.ini deploy/ansible/playbooks/
 ansible-playbook -i deploy/ansible/inventory/hosts.ini deploy/ansible/playbooks/deploy.yml \
   -e "enable_tunnel_profile=false"
 
-# 4) 기존 API 서비스 중지 및 Cloudflare Tunnel 활성화
+# 4) 상태 디렉터리 분리, 기존 API 서비스 중지 및 Cloudflare Tunnel 활성화
 ansible-playbook -i deploy/ansible/inventory/hosts.ini deploy/ansible/playbooks/controller_systemd.yml \
-  -e "disable_legacy_api_service=true"
+  -e "disable_legacy_api_service=true use_isolated_state_dir=true"
 ansible-playbook -i deploy/ansible/inventory/hosts.ini deploy/ansible/playbooks/deploy.yml \
   -e "enable_tunnel_profile=true"
 

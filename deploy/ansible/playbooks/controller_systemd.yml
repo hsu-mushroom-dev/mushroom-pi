@@ -3,6 +3,11 @@
   hosts: edge_pi
   become: true
 
+  vars:
+    root_dir: "{{ mushroom_root | default('/home/pi/mushroom') }}"
+    state_dir: "{{ mushroom_state_dir | default(root_dir + '/state') }}"
+    enable_state_dropin: "{{ use_isolated_state_dir | default(disable_legacy_api_service | default(false)) | bool }}"
+
   tasks:
     - name: Deploy mushroom.service unit file
       ansible.builtin.copy:
@@ -10,6 +15,25 @@
         dest: /etc/systemd/system/mushroom.service
         mode: "0644"
       notify: Reload systemd
+
+    - name: Ensure mushroom.service drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/systemd/system/mushroom.service.d
+        state: directory
+        mode: "0755"
+      when: enable_state_dropin
+
+    - name: Configure isolated MUSHROOM_STATE_DIR drop-in for controller
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/mushroom.service.d/state-dir.conf
+        mode: "0644"
+        content: |
+          [Service]
+          Environment=MUSHROOM_STATE_DIR={{ state_dir }}
+      when: enable_state_dropin
+      notify:
+        - Reload systemd
+        - Restart mushroom
 
     - name: Flush handlers before enabling services
       ansible.builtin.meta: flush_handlers
@@ -31,3 +55,8 @@
     - name: Reload systemd
       ansible.builtin.systemd:
         daemon_reload: true
+
+    - name: Restart mushroom
+      ansible.builtin.systemd:
+        name: mushroom.service
+        state: restarted

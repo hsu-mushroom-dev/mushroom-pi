@@ -61,9 +61,17 @@
         group: "{{ mushroom_user | default('pi') }}"
         mode: "0755"
       loop:
+        - "{{ mushroom_state_dir | default(mushroom_root + '/state') }}"
         - "{{ mushroom_root }}/data"
         - "{{ mushroom_root }}/camera/captures"
         - "{{ mushroom_root }}/deploy/docker"
+
+    - name: Configure systemd-tmpfiles for /dev/shm stream directory
+      ansible.builtin.copy:
+        dest: /etc/tmpfiles.d/mushroom.conf
+        mode: "0644"
+        content: "d {{ mushroom_shm_dir | default('/dev/shm/mushroom-1000') }} 0700 {{ mushroom_user | default('pi') }} {{ mushroom_user | default('pi') }} -\n"
+      notify: Apply tmpfiles
 
     - name: Ensure Docker service is enabled and running
       ansible.builtin.systemd:
@@ -72,6 +80,9 @@
         state: started
 
   handlers:
+    - name: Apply tmpfiles
+      ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/mushroom.conf
+
     - name: Restart docker
       ansible.builtin.systemd:
         name: docker

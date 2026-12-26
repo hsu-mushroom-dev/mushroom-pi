@@ -1,5 +1,6 @@
 # 복사 후 all.yml로 사용하세요 (all.yml은 .gitignore 대상)
 mushroom_root: /home/pi/mushroom
+mushroom_state_dir: /home/pi/mushroom/state
 mushroom_user: pi
 mushroom_shm_dir: /dev/shm/mushroom-1000
 web_port: 8080
@@ -7,6 +8,8 @@ web_origins: ""
 enable_tunnel_profile: true
 # true로 설정하면 templates/docker.env.j2로 Pi의 deploy/docker/.env를 자동 생성합니다.
 manage_env_file: false
+# true로 설정하면 mushroom.service에 MUSHROOM_STATE_DIR drop-in을 적용합니다.
+use_isolated_state_dir: false
 ghcr_owner: hsu-mushroom-dev
 web_image: "ghcr.io/hsu-mushroom-dev/mushroom-web:latest"
 api_image: "ghcr.io/hsu-mushroom-dev/mushroom-api:latest"

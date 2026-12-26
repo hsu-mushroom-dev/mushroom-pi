@@ -9,6 +9,7 @@ data/
 status.json
 manual_control.json
 stage_state.json
+state/
 .env
 .env.*
 !.env.example

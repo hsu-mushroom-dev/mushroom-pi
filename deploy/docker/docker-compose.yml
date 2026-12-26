@@ -9,10 +9,10 @@ services:
       MUSHROOM_STATE_DIR: /state
       TRUST_PROXY: "1"
     volumes:
-      - ${MUSHROOM_ROOT:-/home/pi/mushroom}:/state
+      - ${MUSHROOM_STATE_DIR:-/home/pi/mushroom/state}:/state
       - ${MUSHROOM_DATA_DIR:-/home/pi/mushroom/data}:/app/data
       - ${MUSHROOM_CAMERA_DIR:-/home/pi/mushroom/camera/captures}:/app/camera/captures:ro
-      - ${MUSHROOM_SHM_DIR:-/dev/shm/mushroom-1000}:/dev/shm/mushroom-1000:ro
+      - ${MUSHROOM_SHM_DIR:-/dev/shm/mushroom-1000}:/dev/shm/mushroom-1000
     logging:
       driver: json-file
       options:
@@ -59,3 +59,6 @@ services:
 networks:
   mushroom-net:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
