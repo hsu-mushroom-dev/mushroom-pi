@@ -80,7 +80,16 @@ def store(frame, timestamp):
         if not dark:
             predictor.update_stage(result)
         if image_id is not None:
-            db.record_prediction(image_id, predictor.MODEL_NAME, result)
+            ratio = None
+            if not dark:
+                try:
+                    from analysis.area import measure
+                    measured = measure(frame)
+                    if measured is not None:
+                        ratio = measured[0]
+                except Exception as exc:
+                    print(f"[area] {relative}: {exc}")
+            db.record_prediction(image_id, predictor.MODEL_NAME, result, ratio)
     except Exception as exc:
         print(f"[prediction] {relative}: {exc}")
 

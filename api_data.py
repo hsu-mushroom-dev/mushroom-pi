@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+from analysis.forecast import environment, estimate
+from analysis.growth import daily_areas, load_areas, points as growth_points
 from mushroom_db import ACTIVE_BATCH, KST
 from camera.stream import Stream
 
@@ -128,7 +130,38 @@ def growth(db, now):
                          (ts, ts)).fetchone()
     if not row:
         return {"error": "활성 재배 주기가 없습니다"}, 404
-    return dict(batch=dict(id=row[0], name=row[1], start_t=seconds(row[2])), points=[])
+    start = datetime.fromisoformat(row[2])
+    rows = load_areas(db, row[0], start, now)
+    return dict(batch=dict(id=row[0], name=row[1], start_t=seconds(row[2])),
+                points=growth_points(daily_areas(rows, start.date())))
+
+
+def forecast(db, now):
+    if db is None:
+        return no_forecast("진행 중인 재배가 없어요")
+    ts = now.isoformat()
+    row = db.execute("SELECT id, started_at FROM batch WHERE id=" + ACTIVE_BATCH,
+                     (ts, ts)).fetchone()
+    if not row:
+        return no_forecast("진행 중인 재배가 없어요")
+    start = datetime.fromisoformat(row[1])
+    areas = daily_areas(load_areas(db, row[0], start, now), start.date())
+    harvest = estimate(areas, start.date(), now.date())
+    if harvest is None:
+        return no_forecast("생육 데이터 수집 중")
+    basis = environment(db, row[0], start, now)
+    if basis is None:
+        return no_forecast("센서 자료가 부족해요")
+    # 예상일이 지났는데 수확 기록이 없으면 오늘로 표시한다.
+    first, last = (max(day, now.date()) for day in (harvest["from"], harvest["to"]))
+    return dict(available=True, stage=basis.pop("stage") + "단계",
+                harvest_from=first.isoformat(), harvest_to=last.isoformat(),
+                days_left=(first - now.date()).days, basis=basis,
+                updated_t=int(now.timestamp()))
+
+
+def no_forecast(reason):
+    return {"available": False, "reason": reason}
 
 
 def register(app, root, image_name):
@@ -171,7 +204,7 @@ def register(app, root, image_name):
 
     @app.route("/api/forecast")
     def get_forecast():
-        return {"available": False, "reason": "생육 데이터 수집 중"}
+        return query(forecast, datetime.now(KST))
 
     @app.route("/api/stream")
     def get_stream():
