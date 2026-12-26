@@ -1,0 +1,20 @@
+# 외부 머신(맥북 / 클라우드 VM) 전용 Jenkins 컨테이너
+# Pi 5(RAM 4GB) OOM 방지를 위해 서비스 docker-compose.yml과 분리 운영합니다.
+services:
+  jenkins:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.jenkins
+    image: mushroom-jenkins:local
+    container_name: mushroom-jenkins
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # 컨테이너 내부에서 docker build를 실행하려면 아래 줄 주석 해제 (보안상 신뢰 환경에서만 사용)
+      # - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  jenkins_home:

@@ -1,0 +1,48 @@
+---
+- name: Read-only preflight inspection for Raspberry Pi 5
+  hosts: edge_pi
+  gather_facts: true
+  become: false
+
+  vars:
+    root_dir: "{{ mushroom_root | default('/home/pi/mushroom') }}"
+    state_dir: "{{ mushroom_state_dir | default(root_dir + '/state') }}"
+    shm_dir: "{{ mushroom_shm_dir | default('/dev/shm/mushroom-1000') }}"
+
+  tasks:
+    - name: Check systemd service states
+      ansible.builtin.command: "systemctl is-active {{ item }}"
+      loop:
+        - mushroom.service
+        - mushroom-api.service
+        - docker.service
+      register: svc_states
+      changed_when: false
+      failed_when: false
+
+    - name: Check root filesystem free space
+      ansible.builtin.command: df -h /
+      register: disk_df
+      changed_when: false
+
+    - name: Check key runtime files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ root_dir }}/status.json"
+        - "{{ state_dir }}/status.json"
+        - "{{ root_dir }}/data/mushroom.db"
+        - "{{ root_dir }}/deploy/docker/.env"
+        - /etc/tmpfiles.d/mushroom.conf
+        - "{{ shm_dir }}"
+      register: key_files
+
+    - name: Print preflight summary report
+      ansible.builtin.debug:
+        msg:
+          - "host={{ inventory_hostname }} ({{ ansible_host | default('n/a') }})"
+          - "arch={{ ansible_architecture }} | ram_mb={{ ansible_memtotal_mb }}"
+          - "disk_root={{ disk_df.stdout_lines[1] | default('unknown') }}"
+          - "services={{ svc_states.results | map(attribute='item') | zip(svc_states.results | map(attribute='stdout')) | map('join', '=') | list }}"
+          - "files={{ key_files.results | map(attribute='item') | zip(key_files.results | map(attribute='stat.exists')) | map('join', '=') | list }}"
+          - "shm_dir={{ key_files.results[-1].stat | default({}) | combine({'exists': key_files.results[-1].stat.exists | default(false)}) }}"

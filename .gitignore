@@ -11,6 +11,7 @@ __pycache__/
 # 실행 중 계속 바뀌는 상태 파일
 status.json
 manual_control.json
+state/
 # 수집 데이터 (DB, 이미지)
 data/
 
@@ -18,3 +19,10 @@ data/
 /web/dist/
 /web/.env*
 !/web/.env.example
+
+# DevOps 로컬 런타임 및 Ansible 비밀값
+deploy/docker/local-runtime/
+deploy/ansible/inventory/hosts.ini
+deploy/ansible/group_vars/all.yml
+deploy/ansible/group_vars/vault.yml
+deploy/ansible/.vault_pass

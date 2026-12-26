@@ -1,0 +1,29 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN groupadd -g 1000 appuser \
+    && useradd -u 1000 -g 1000 -m appuser
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir \
+    Flask==2.2.2 \
+    Werkzeug==2.2.2 \
+    python-dotenv==0.21.0
+
+COPY app_server.py api_auth.py api_data.py alerts.py control_state.py mushroom_db.py config.py test_app_server.py ./
+COPY camera/stream.py ./camera/stream.py
+
+RUN mkdir -p /app/data /app/camera/captures /state \
+    && chown -R appuser:appuser /app /state
+
+USER appuser
+
+EXPOSE 5001
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/api/health', timeout=2)" || exit 1
+
+CMD ["python", "-u", "app_server.py"]

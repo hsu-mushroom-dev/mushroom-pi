@@ -4,6 +4,7 @@ AI 모델로 단계(발생/생육/수확)를 받아
 단계별 profile을 기준으로 모듈 제어
 """
 from concurrent.futures import ThreadPoolExecutor, wait
+import os
 from pathlib import Path
 import signal
 from control_state import active_manual, write_json
@@ -28,8 +29,10 @@ from camera.capture import CameraCapture
 #우선순위
 _STATUS_ORDER = ["정상", "주의", "위험"]
 
-STATUS_FILE = Path(__file__).resolve().with_name("status.json")
-MANUAL_FILE = Path(__file__).resolve().with_name("manual_control.json")
+_BASE_DIR = Path(__file__).resolve().parent
+_STATE_DIR = Path(os.getenv("MUSHROOM_STATE_DIR") or _BASE_DIR)
+STATUS_FILE = _STATE_DIR / "status.json"
+MANUAL_FILE = _STATE_DIR / "manual_control.json"
 
 class ControlStatus(Enum):
     OK = "정상"

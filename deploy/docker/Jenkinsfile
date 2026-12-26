@@ -1,0 +1,105 @@
+pipeline {
+    agent any
+
+    parameters {
+        booleanParam(name: 'PUSH_IMAGES', defaultValue: false, description: 'GHCR로 linux/arm64 이미지를 푸시합니다.')
+        booleanParam(name: 'DEPLOY_TO_PI', defaultValue: false, description: 'Tailscale SSH + Ansible로 Pi 5에 배포합니다.')
+        string(name: 'IMAGE_TAG', defaultValue: 'latest', description: '빌드/배포할 Docker 이미지 태그')
+        string(name: 'PI_HOST', defaultValue: '100.70.72.16', description: '배포 대상 Raspberry Pi 5 Tailscale IP')
+    }
+
+    environment {
+        REGISTRY = 'ghcr.io/hsu-mushroom-dev'
+        WEB_IMAGE = "${REGISTRY}/mushroom-web:${params.IMAGE_TAG}"
+        API_IMAGE = "${REGISTRY}/mushroom-api:${params.IMAGE_TAG}"
+        ANSIBLE_CONFIG = 'deploy/ansible/ansible.cfg'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('CI Checks') {
+            parallel {
+                stage('Web CI') {
+                    steps {
+                        dir('web') {
+                            sh '''
+                                npm ci
+                                npm run lint
+                                npm test
+                                npm run build
+                            '''
+                        }
+                    }
+                }
+                stage('Python CI') {
+                    steps {
+                        sh '''
+                            python3 -m pip install --quiet Flask==2.2.2 Werkzeug==2.2.2 python-dotenv==0.21.0
+                            python3 -B -m unittest discover -s tests
+                            python3 -m compileall -q app_server.py api_auth.py api_data.py alerts.py control_state.py mushroom_db.py config.py controller.py stage_manager.py tapo_plug.py sensor/ ai/ camera/
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Docker Build (linux/arm64)') {
+            steps {
+                sh """
+                    docker buildx build --platform linux/arm64 -f deploy/docker/Dockerfile.web -t ${WEB_IMAGE} --load .
+                    docker buildx build --platform linux/arm64 -f deploy/docker/Dockerfile.api -t ${API_IMAGE} --load .
+                """
+            }
+        }
+
+        stage('Push to GHCR') {
+            when {
+                expression { return params.PUSH_IMAGES }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'ghcr-creds', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')]) {
+                    sh """
+                        echo "\$GHCR_TOKEN" | docker login ghcr.io -u "\$GHCR_USER" --password-stdin
+                        docker push ${WEB_IMAGE}
+                        docker push ${API_IMAGE}
+                        docker logout ghcr.io
+                    """
+                }
+            }
+        }
+
+        stage('Deploy to Pi 5 via Ansible') {
+            when {
+                expression { return params.DEPLOY_TO_PI }
+            }
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(credentialsId: 'pi-ssh-key', keyFileVariable: 'PI_SSH_KEY', usernameVariable: 'PI_USER'),
+                    usernamePassword(credentialsId: 'ghcr-creds', usernameVariable: 'GHCR_USER', passwordVariable: 'GHCR_TOKEN')
+                ]) {
+                    sh '''
+                        ansible-playbook -i deploy/ansible/inventory/hosts.ini.example deploy/ansible/playbooks/deploy.yml \
+                            -e "ansible_host=${PI_HOST}" \
+                            -e "ansible_user=${PI_USER}" \
+                            -e "ansible_ssh_private_key_file=${PI_SSH_KEY}" \
+                            -e "web_image=${WEB_IMAGE}" \
+                            -e "api_image=${API_IMAGE}" \
+                            -e "ghcr_username=${GHCR_USER}" \
+                            -e "ghcr_token=${GHCR_TOKEN}"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            cleanWs(cleanWhenFailure: false)
+        }
+    }
+}

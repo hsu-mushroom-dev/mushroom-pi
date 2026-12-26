@@ -1,0 +1,11 @@
+# Ansible Vault 암호화 비밀 변수 예시
+# 생성 방법:
+#   cp deploy/ansible/group_vars/vault.yml.example deploy/ansible/group_vars/vault.yml
+#   ansible-vault encrypt deploy/ansible/group_vars/vault.yml
+#
+# vault.yml은 .gitignore에 등록되어 있으므로 절대 평문으로 커밋하지 마세요.
+---
+vault_admin_password: ""
+vault_cloudflare_tunnel_token: ""
+vault_ghcr_username: ""
+vault_ghcr_token: ""

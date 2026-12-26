@@ -1,0 +1,64 @@
+services:
+  flask-api:
+    image: ${API_IMAGE:-ghcr.io/hsu-mushroom-dev/mushroom-api:latest}
+    container_name: mushroom-flask-api
+    restart: unless-stopped
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      WEB_ORIGINS: ${WEB_ORIGINS:-}
+      MUSHROOM_STATE_DIR: /state
+      TRUST_PROXY: "1"
+    volumes:
+      - ${MUSHROOM_STATE_DIR:-/home/pi/mushroom/state}:/state
+      - ${MUSHROOM_DATA_DIR:-/home/pi/mushroom/data}:/app/data
+      - ${MUSHROOM_CAMERA_DIR:-/home/pi/mushroom/camera/captures}:/app/camera/captures:ro
+      - ${MUSHROOM_SHM_DIR:-/dev/shm/mushroom-1000}:/dev/shm/mushroom-1000
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - mushroom-net
+
+  web-nginx:
+    image: ${WEB_IMAGE:-ghcr.io/hsu-mushroom-dev/mushroom-web:latest}
+    container_name: mushroom-web-nginx
+    restart: unless-stopped
+    depends_on:
+      flask-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - mushroom-net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: mushroom-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - web-nginx
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - mushroom-net
+
+networks:
+  mushroom-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
