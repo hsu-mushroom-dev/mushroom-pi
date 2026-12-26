@@ -33,6 +33,91 @@ class AlertTest(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             return api_data.alerts(db, args)["alerts"]
 
+    def sudden_rows(self):
+        return [row for row in self.rows() if row["type"] == "sudden_change"]
+
+    def feed(self, start, values, step=6, stage=None, **fixed):
+        """같은 간격으로 값을 넣고 다음 시각을 돌려준다."""
+        for index, value in enumerate(values):
+            args = (start + index * step,) + ((stage,) if stage else ())
+            self.tick(*args, **{**fixed, **value})
+        return start + len(values) * step
+
+    @staticmethod
+    def temps(*values):
+        return [dict(temperature=value) for value in values]
+
+    def test_single_spike_never_alerts_even_on_startup(self):
+        for spike_at in (0, 1, 5):
+            self.restart()
+            values = [90] * 110
+            values[spike_at] = 20
+            self.feed(0, [dict(humidity=value) for value in values])
+        self.assertEqual(self.sudden_rows(), [])
+
+    def test_step_change_alerts_once_after_confirmation(self):
+        # 중앙값이 바뀌는 데 2회, 연속 확인에 3회가 걸린다.
+        now = self.feed(0, self.temps(18, 18, 18, 25, 25, 25))
+        self.assertEqual(self.sudden_rows(), [])
+        self.feed(now, self.temps(25, 25, 25))
+        rows = self.sudden_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["level"], rows[0]["message"]), ("주의", "온도 급상승 · 7°C"))
+
+    def test_drop_and_partial_recovery_keep_direction(self):
+        self.feed(0, [dict(humidity=value) for value in (90, 90, 90, 60, 60, 65, 65, 65, 65)])
+        self.assertIn("습도 급하락", self.sudden_rows()[0]["message"])
+
+    def test_co2_only_detects_rises(self):
+        self.feed(0, [dict(co2=value) for value in [1800] * 3 + [900] * 8])
+        self.assertEqual(self.sudden_rows(), [])
+        self.restart()
+        self.feed(0, [dict(co2=value) for value in [900] * 3 + [1800] * 8])
+        self.assertEqual(len(self.sudden_rows()), 1)
+
+    def test_slow_change_is_not_sudden(self):
+        # 1시간에 6°C, 10분에 1°C
+        self.feed(0, self.temps(*(18 + index / 100 for index in range(600))))
+        self.assertEqual(self.sudden_rows(), [])
+
+    def test_missing_values_do_not_hide_change(self):
+        self.feed(0, self.temps(18, None, 18, None, 18, 25, None, 25, None, 25, None, 25, 25))
+        self.assertEqual(len(self.sudden_rows()), 1)
+
+    def test_long_gap_starts_over(self):
+        now = self.feed(0, self.temps(18, 18, 18))
+        self.feed(now + 121, self.temps(*[25] * 10))
+        self.assertEqual(self.sudden_rows(), [])
+
+    def test_clears_after_ten_quiet_minutes_despite_missing_values(self):
+        now = self.feed(0, self.temps(18, 18, 18, *[25] * 8))
+        self.feed(now, self.temps(*[25, 25, None] * 60))
+        self.assertIsNone(self.sudden_rows()[0]["resolved_t"])
+        self.feed(now + 1080, self.temps(*[25, 25, None] * 60))
+        rows = self.sudden_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertIsNotNone(rows[0]["resolved_t"])
+
+    def test_open_alert_clears_after_restart_or_stage_change(self):
+        for stage in (None, "발생"):
+            self.restart()
+            self.feed(0, self.temps(18, 18, 18, *[25] * 8))
+            self.assertIsNone(self.sudden_rows()[0]["resolved_t"])
+            if stage is None:
+                self.restart()
+            self.feed(100, self.temps(*[25] * 110), stage=stage)
+            self.assertIsNotNone(self.sudden_rows()[0]["resolved_t"])
+        self.assertEqual(len(self.sudden_rows()), 2)
+
+    def test_channels_open_and_clear_independently(self):
+        start = [dict(temperature=18, humidity=90)] * 3
+        now = self.feed(0, start + [dict(temperature=25, humidity=90)] * 100)
+        now = self.feed(now, [dict(temperature=25, humidity=60)] * 20)
+        self.feed(now, [dict(temperature=25, humidity=60)] * 100)
+        state = {row["message"].split()[0]: row["resolved_t"] for row in self.sudden_rows()}
+        self.assertIsNotNone(state["온도"])
+        self.assertIsNone(state["습도"])
+
     def test_spike_null_and_continuous_recovery(self):
         self.tick(0, humidity=82)
         self.tick(290)

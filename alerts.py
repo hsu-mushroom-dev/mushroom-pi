@@ -1,11 +1,25 @@
 """매 측정마다 경고를 판정하고 상태가 바뀔 때만 기록한다."""
+from collections import deque
 from datetime import datetime
 import sqlite3
+from statistics import median
 import time
 
 from config import HUMI_DANGER_MARGIN, TEMP_DANGER_MARGIN
 from mushroom_db import ACTIVE_BATCH, KST, database
 
+# 급변: 10분 안의 변화, 공백 한계, 연속 확인 횟수, 해제 대기 (초)
+SUDDEN_WINDOW = 600
+SUDDEN_GAP = 120
+SUDDEN_CONFIRMATIONS = 3
+SUDDEN_CLEAR = 600
+SUDDEN_LIMITS = {"temperature": 3, "humidity": 15, "co2": 800}
+SUDDEN_UNITS = {"temperature": "°C", "humidity": "%p", "co2": " ppm"}
+SUDDEN_ACTIONS = {
+    "temperature": "문이 열렸는지, 냉난방이 바뀌었는지 확인하세요",
+    "humidity": "문이 열렸는지, 가습기 물과 전원을 확인하세요",
+    "co2": "환기팬과 배기구를 확인하세요",
+}
 
 SENSORS = {"temperature": "온도", "humidity": "습도", "co2": "CO₂", "lux": "조도"}
 ACTIONS = {
@@ -27,6 +41,10 @@ class AlertMonitor:
         self.image_time = None
         self.states = {}
         self.pending = []
+        self.sudden = {}
+        self.sudden_raw = {}
+        self.sudden_hits = {}
+        self.sudden_seen = {}
 
     def _emit(self, kind, level=None, message=None, action=None, sensor="", upgrade=False):
         # 같은 판정을 반복 기록하지 않는다. 실패한 전이는 커밋까지 순서대로 보관한다.
@@ -86,6 +104,50 @@ class AlertMonitor:
             self._emit("sensor_stuck", "주의", message,
                        "CO₂ 센서 표시값이 환기 후 변하는지 확인하세요", sensor="CO₂")
 
+    def _reset_sudden(self, field):
+        self.sudden[field] = deque()
+        self.sudden_raw[field] = deque(maxlen=3)
+        self.sudden_hits[field] = 0
+        self.since.pop(("sudden_clear", field), None)
+
+    def _sudden_changes(self, data):
+        for field, limit in SUDDEN_LIMITS.items():
+            value = getattr(data, field)
+            # DHT11은 가끔 읽기에 실패하므로 결측은 건너뛰고, 긴 공백만 새로 시작한다.
+            if value is None:
+                continue
+            if self.now - self.sudden_seen.get(field, self.now) > SUDDEN_GAP:
+                self._reset_sudden(field)
+            self.sudden_seen[field] = self.now
+
+            raw = self.sudden_raw[field]
+            raw.append(value)
+            if len(raw) < raw.maxlen:
+                continue
+            # 중앙값을 써서 한 번 튄 값은 비교 기준에도 남기지 않는다.
+            current = median(raw)
+            samples = self.sudden[field]
+            samples.append((self.now, current))
+            while self.now - samples[0][0] > SUDDEN_WINDOW:
+                samples.popleft()
+            values = [sample[1] for sample in samples]
+            rise = current - min(values)
+            # 환기로 CO₂가 내려가는 것은 정상이다.
+            fall = 0 if field == "co2" else max(values) - current
+
+            if max(rise, fall) < limit:
+                self.sudden_hits[field] = 0
+                if self._held(("sudden_clear", field), True, SUDDEN_CLEAR):
+                    self._emit("sudden_change", sensor=SENSORS[field])
+                continue
+            self.since.pop(("sudden_clear", field), None)
+            self.sudden_hits[field] += 1
+            if self.sudden_hits[field] >= SUDDEN_CONFIRMATIONS:
+                change = f"상승 · {rise:.4g}" if rise >= fall else f"하락 · {fall:.4g}"
+                self._emit("sudden_change", "주의",
+                           f"{SENSORS[field]} 급{change}{SUDDEN_UNITS[field]}",
+                           SUDDEN_ACTIONS[field], sensor=SENSORS[field])
+
     def _camera(self, db, timestamp):
         row = db.execute("SELECT id, ts FROM image_log ORDER BY id DESC LIMIT 1").fetchone()
         if row and row[0] != self.image_id:
@@ -113,6 +175,8 @@ class AlertMonitor:
             self.image_time = self.now
         if stage != self.stage:
             self.stage = stage
+            for field in SUDDEN_LIMITS:
+                self._reset_sudden(field)
             for field in ("temperature", "humidity", "co2"):
                 for direction in ("low", "high", "normal"):
                     self.since.pop((field, direction), None)
@@ -125,6 +189,7 @@ class AlertMonitor:
                         p["humi_min"] - HUMI_DANGER_MARGIN, None, "%")
             self._range("co2", data.co2, None, p["co2_max"], None, p["co2_danger"], " ppm")
             self._sensors(data)
+            self._sudden_changes(data)
             with database(path) as db:
                 self._camera(db, data.timestamp)
                 if self.pending and not db.in_transaction:
