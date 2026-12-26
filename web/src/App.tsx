@@ -3,6 +3,7 @@ import { useRegisterSW } from "virtual:pwa-register/react";
 import { mock } from "./api/client";
 import { Control, ControlToast } from "./pages/Control";
 import { Login } from "./components/Login";
+import { DemoNotice } from "./components/DemoNotice";
 import { useEffect, useState, useRef } from "react";
 import {
 	NavLink,
@@ -90,6 +91,7 @@ function Overlay({
 				if (e.target === e.currentTarget) close();
 			}}
 		>
+			{mock && <DemoNotice />}
 			<div className={s.stack}>
 				<div className={s.between}>
 					<h2 id="dialog-title">
@@ -301,7 +303,8 @@ export default function App() {
 		open(null);
 		navigate("/");
 	};
-	const offline = Boolean(error || (status && stale(status, at))),
+	const waiting = status?.system_status === "대기" && status.timestamp === 0,
+		offline = Boolean(error || (status && !waiting && stale(status, at))),
 		path = location.pathname;
 	const simple = easy && path === "/",
 		wide = desktop && path === "/" && !easy;
@@ -317,11 +320,14 @@ export default function App() {
 			)[path];
 	return (
 		<div className={s.page} data-wide={wide} data-video={path === "/video"}>
+			{mock && <DemoNotice />}
 			<div className={s.container}>
 				{offline && (
 					<div className={s.warning} role="alert">
 						! 재배기 연결 끊김
-						{status ? ` · 마지막 갱신 ${time(status.timestamp)}` : ""}
+						{status && status.timestamp > 0
+							? ` · 마지막 갱신 ${time(status.timestamp)}`
+							: ""}
 					</div>
 				)}
 				{!mock && <Updates />}
@@ -357,9 +363,17 @@ export default function App() {
 					) : (
 						<div className={s.connection}>
 							<strong data-tone={offline ? "caution" : "ok"}>
-								{isPending ? "연결 중…" : offline ? "● 오프라인" : "● 온라인"}
+								{isPending
+									? "연결 중…"
+									: offline
+										? "● 오프라인"
+										: waiting
+											? "측정 대기"
+											: "● 온라인"}
 							</strong>
-							{status && <small>{elapsed(status.timestamp, at)}</small>}
+							{status && status.timestamp > 0 && (
+								<small>{elapsed(status.timestamp, at)}</small>
+							)}
 						</div>
 					)}
 					{wide && (
@@ -381,20 +395,32 @@ export default function App() {
 					</button>
 				</header>
 				<main>
+					{path === "/video" && health.data?.camera === "fail" && (
+						<p className={s.warning} role="alert">
+							카메라 연결을 확인하세요
+						</p>
+					)}
 					{isPending ? (
 						<div className={s.skeleton} role="status">
 							재배기 상태를 불러오는 중…
 						</div>
-					) : !status || error?.message === "데이터 형식 오류" ? (
-						<div className={s.panel}>
-							{error?.message ?? "데이터가 없어요"}
-							<button type="button" onClick={() => refetch()}>
+					) : !status ||
+						(waiting && error) ||
+						error?.message === "데이터 형식 오류" ? (
+						<div className={`${s.panel} ${s.stack}`}>
+							<span>{error?.message ?? "데이터가 없어요"}</span>
+							<button
+								className={s.primary}
+								type="button"
+								onClick={() => refetch()}
+							>
 								다시 시도
 							</button>
 						</div>
 					) : status.system_status === "대기" ? (
-						<div className={s.panel}>
-							아직 수집된 기록이 없어요. 측정을 기다리고 있어요.
+						<div className={`${s.panel} ${s.stack}`} role="status">
+							<strong>첫 측정을 기다리고 있어요</strong>
+							<span>측정이 끝나면 자동으로 표시돼요.</span>
 						</div>
 					) : (
 						<Context.Provider

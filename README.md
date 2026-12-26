@@ -1,156 +1,112 @@
-## 📖 프로젝트 개요
+# 느타리 스마트팜
 
-- 머쉬룸 매니저는 센서와 카메라, 그리고 AI를 결합해 버섯의 현재 생장 단계를 자동으로 판별하고, 단계별 최적 환경을 유지해주는 자동화 재배 시스템입니다.
+라즈베리 파이가 느타리버섯 재배기의 온도·습도·이산화탄소 농도·밝기를 측정하고, 사진으로 생육 단계를 예측합니다.
+생육 단계와 센서 값에 따라 환기팬·가습기·LED를 제어하며, 웹에서 재배 환경과 사진을 확인할 수 있습니다.
 
-- 사용자가 직접 환경을 조절하지 않아도, 시스템이 버섯의 상태를 스스로 파악하고 환풍기·가습기·LED 조명을 제어하여 최적의 성장 환경을 만들어냅니다.
----
+## 시연
 
-## 🛠  주요 기능
-1. **환경 수치 파악:** 온도·습도·CO2 센서를 주기적으로 읽어 재배기 내부 상태 모니터링
-2. **AI 생장 단계 판별:** 카메라로 일정 주기마다 버섯을 촬영해 현재 생장 단계(발생/생육/수확) 자동 판별
-3. **환경 프로파일 비교:** 판별된 생장 단계별 환경 config를 기준으로 정상/주의/위험 상태 판단
-4. **장치 자동 제어:** 환경 수치에 따라 환풍기·가습기(Tapo 스마트플러그)·LED 자동 제어
-5. **예외 처리 및 경고:** 이상 수치 감지 시 경고 메시지 출력 및 단계별 조치 적용
----
+[웹 시연 보기](https://mushroom-smartfarm.vercel.app)에서는 **예시 데이터**를 사용합니다.
 
-## 🧰 기술 스택 (Tech Stack)
+## 구성
 
-### Hardware & OS
-- **OS:** Raspberry Pi OS
-- **Platform:** Raspberry Pi 5 (4GB)
-
-### Language & Runtime
-- **Language:** Python 3.11.2
-
-### AI & Computer Vision
-- **Framework:** TensorFlow Lite (tflite-runtime)
-- **Library:** OpenCV (opencv-python), Pillow
-
-### Hardware Control (IoT)
-- **GPIO Framework:** gpiozero, rpi-lgpio
-- **Sensor & Actuator:** rpi_ws281x, adafruit-circuitpython-neopixel, pyserial, dht11
-- **Smart Plug Control:** tapo (Tapo P110M 제어 API)
-
----
-
-## 🔧 하드웨어 구성
-
-| 구성 요소 | 모델 / 사양 | 역할 |
-|-----------|------------|------|
-| **메인 보드** | Raspberry Pi 5 4GB | 전체 시스템 제어 |
-| **온습도 센서** | DHT11 | 온도·습도 측정 |
-| **CO2 센서** | MH-Z14A| 이산화탄소 농도 측정 |
-| **카메라** |DRGO WC720 | 버섯 이미지 촬영 |
-| **환기팬** | DC5V 팬모터 MGA4005LR-A10 | 공기 순환 및 CO₂ 조절 |
-| **가습기** | 초음파 가습 모듈 | 습도 조절 |
-| **LED** | 5V WS2812 Flexible LED | 광량 조절 |
-| **릴레이 모듈** | 1채널 릴레이 | 환기팬 전원 제어 |
-| **릴레이 플러그** | Tapo P110M | 가습기 전원 제어 |
-
----
-## 🤖 AI 생장 단계 분석
-
-카메라로 촬영된 식물 이미지를 AI 모델이 분석하여 현재 생장 단계를 판별합니다.
-
-### 생장 단계 분류
-
-```
-발생 (Occurrence)  →  생육(Growth)  → 수확(Harvest)
+```mermaid
+flowchart LR
+    S[센서] --> C[Pi 제어 프로그램]
+    K[카메라] --> A[생육 단계 예측] --> C
+    C --> D[환기팬 · 가습기 · LED]
+    C --> R[현재 상태와 SQLite 기록]
+    R --> F[Flask API] --> W[웹 대시보드]
 ```
 
----
+## 부품
 
+| 부품 | 모델 | 역할 |
+| --- | --- | --- |
+| 메인 보드 | Raspberry Pi 5 4GB | 전체 제어 |
+| 온습도 센서 | DHT11 | 온도와 습도 측정 |
+| CO₂ 센서 | MH-Z14A | 이산화탄소 농도 측정 |
+| 카메라 | DRGO WC720 | 버섯 촬영 |
+| 환기팬 | DC 5V MGA4005LR-A10, 1채널 릴레이 | 환기 |
+| 가습기 | 초음파 가습 모듈, Tapo P110M 플러그 | 습도 조절 |
+| LED | 5V WS2812 | 조명 |
 
-## ⚙️ 단계별 환경 Config
+## 폴더 안내
 
-각 생장 단계마다 최적 환경값이 py파일로 정의되어 있으며, AI가 단계를 판별하면 해당 config를 자동 로드합니다.
+| 위치 | 역할 |
+| --- | --- |
+| 루트 | 장치 제어, API 서버, SQLite 데이터베이스 관리 |
+| `sensor/` | 온습도, 이산화탄소, 밝기 측정 |
+| `camera/` | 사진 촬영과 업로드 |
+| `ai/` | 사진으로 발생·생육·수확 단계 예측 |
+| `web/` | React 웹 대시보드 |
+| `tests/` | Pi 없이 실행하는 Python 테스트 |
+| `analysis/` | 생육 단계 분석 실험 |
+| `deploy/` | Pi 자동 실행 설정 |
+| `docs/` | 설계와 운영 문서 |
 
-```py
-# config.py (생육 단계 예시)
-"느타리":{
-      "발생":{
-         "temp_min":21.0, "temp_max":23.0, "temp_target":22.0,
-         "humi_min":90.0, "humi_max":95.0,
-         "co2_max":1200, "co2_danger":2000,
-         "lux_mode":"flash10",
-      },
-}
-```
+## Pi에서 실행하기
 
----
-
-## 🚀 설치 및 실행
-
-### 1. 의존성 설치
+Raspberry Pi 5, Raspberry Pi OS Bookworm 64비트, Python 3.11 기준입니다.
+[requirements.txt](requirements.txt) 상단의 시스템 패키지와 GPIO·LED 드라이버를 먼저 확인하고 저장소 루트에서 실행합니다.
 
 ```bash
-python3 -m venv ~/smartfarm
+python3 -m venv --system-site-packages ~/smartfarm
 source ~/smartfarm/bin/activate
-
-# AI 및 컴퓨터 비전 관련 패키지
-pip install tflite-runtime opencv-python pillow
-
-# 라즈베리파이 5 GPIO 패키지
-pip install gpiozero rpi-lgpio
-
-# 센서, 스마트플러그 및 LED 패키지
-pip install pyserial                  # MH-Z14A (CO2)
-pip install tapo                      # Tapo 스마트플러그
-pip install rpi_ws281x adafruit-circuitpython-neopixel
-pip install dht11
+python -m pip install -r requirements.txt
+python mushroom_db.py init
 ```
 
-### 2. 하드웨어 설정
+센서를 처음 연결한 Pi라면 SPI와 UART를 켜고 다시 시작합니다. 이미 설정했으면 건너뜁니다.
 
 ```bash
-### 2. 하드웨어 설정(카메라,이산화탄소,온습도)
-echo "dtparam=i2c_arm=on" | sudo tee -a /boot/firmware/config.txt
 echo "dtparam=spi=on" | sudo tee -a /boot/firmware/config.txt
 echo "enable_uart=1" | sudo tee -a /boot/firmware/config.txt
+echo "dtparam=uart0=on" | sudo tee -a /boot/firmware/config.txt
 sudo reboot
 ```
 
+관리자 비밀번호와 플러그 설정은 `.env.example`을 참고해 `.env`에 적습니다. `.env`는 저장소에 올리지 않습니다.
 
+장치 작업은 승인을 받고 팀에 알린 뒤 진행합니다. 운영 서비스가 실행 중이면 중복 실행하지 마세요.
+수동 실행 시 저장소 루트에서 터미널을 두 개 열고 각각 위 가상환경을 활성화합니다.
 
-### 3. 실행
+- 첫 번째 터미널에서 `python controller.py`로 측정과 제어를 시작합니다.
+- 두 번째 터미널에서 `python app_server.py`로 API 서버를 실행합니다. 포트는 `5001`입니다.
 
-```bash
-python3 controller.py
+부팅할 때 자동으로 실행하려면 [자동 실행 설정](deploy/README.md)을 따릅니다. 실제 Pi에서 설치와 재부팅을 확인했습니다.
+
+## PC에서 웹과 테스트 실행하기
+
+Node.js 22 이상을 설치하고 `web/.env.local`에 `VITE_USE_MOCK=true`를 설정하면 Pi 없이 예시 데이터를 볼 수 있습니다.
+
+```sh
+cd web
+npm ci
+npm run dev
 ```
 
----
+브라우저에서 터미널에 표시된 주소를 엽니다. 기본 주소는 `http://localhost:5173`입니다.
 
+웹 서버를 종료한 뒤 `web/`에서 코드 검사, 테스트, 빌드를 차례로 실행합니다.
 
-
-## 📁 프로젝트 구조
-
+```sh
+npm run lint
+npm test
+npm run build
 ```
-smartfarm/
-├── controller.py             # 메인 실행 진입점
-├── config.py                 # 생장 단계별 기준 값
-├── sensors/
-│   ├── DHT11.py              # 온습도 센서 
-│   ├── MHZ14A.py             # CO2 센서 
-│   ├── __init__.py           # 센서 패키지
-│   └── sensor_data.py        # 센서 데이터 통합
-├── camera/
-│   └── capture.py            # 카메라 촬영 모듈
-├── ai/
-│   ├── model_fp16.tflite     # AI 생장 단계 분류 모델
-│   └── predictor.py          # 생장 단계 추론
-└── tapo_plug.py              # 가습기 플러그 연결
-#통신 기능 추가 예정
+
+Python 테스트는 저장소 루트에서 실행합니다. Flask가 없으면 일부 API 테스트를 건너뜁니다.
+
+```sh
+python -m pip install Flask==2.2.2 Werkzeug==2.2.2 python-dotenv==0.21.0
+python -B -m unittest discover -s tests
 ```
----
-## 📱 모바일 앱
-- 실시간 센서 데이터 모니터링
-- 생장 단계 확인
-- 👉 [앱 레포 링크](~~~)
----
-## 👥 팀원
-| 이름 | 역할 |
-|------|------|
-| 장조성 | Project Leader (일정 조정 및 서류 처리) |
-| 최동렬 | Back-end (AI 모델&DB 설계 및 구현) |
-| 이도현 | App Build (앱 구현) |
-| 송지헌 | Raspberry Pi (라즈베리파이 모델 구현) |
+
+## 문서
+
+[시스템 구조](docs/week0/01_시스템_구조.md) · [API 명세](docs/week0/05_API_명세.md) · [생육 단계 판정](docs/week1/단계_판정.md) · [웹과 Pi 연결](docs/week1/웹_Pi_연결.md)
+
+## 이전 팀과 출처
+
+이전 팀의 [머쉬룸 매니저](https://github.com/songjiheon/smartfarm-mushroom)를 이어받아 웹 대시보드와 재배 기록 기능을 발전시켰습니다.
+이전 팀에는 장조성(팀장·일정·문서), 최동렬(AI 모델·DB), 이도현(앱), 송지헌(라즈베리 파이)이 참여했습니다.

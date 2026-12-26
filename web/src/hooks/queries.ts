@@ -51,6 +51,11 @@ export function useAlerts() {
 	return useQuery({
 		queryKey: ["alerts"],
 		queryFn: api.alerts,
+		// 화면을 다시 열어도 새로고침 전까지 미지원 상태를 유지한다.
+		gcTime: Infinity,
+		enabled: ({ state: { error } }) =>
+			!(error instanceof ApiError && error.code === 404),
+		retry,
 		refetchInterval: 30000,
 	});
 }
