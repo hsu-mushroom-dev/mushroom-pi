@@ -197,15 +197,15 @@ def record_image(timestamp, relative_path, dark, *, with_batch=False):
         return image_id
 
 
-def record_prediction(image_id, model, result):
+def record_prediction(image_id, model, result, area_ratio=None):
     probs = result["all_probs"]
     with database() as db:
         db.execute("""
             INSERT INTO prediction_log(
                 image_id, model, stage, p_occur, p_grow, p_harvest, area_ratio, elapsed_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (image_id, model, result["stage"], probs["발생"], probs["생육"],
-              probs["수확"], round(result["elapsed_ms"])))
+              probs["수확"], area_ratio, round(result["elapsed_ms"])))
 
 
 class SensorLogger:

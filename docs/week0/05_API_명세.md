@@ -249,25 +249,37 @@ GET /api/camera/20260605_142022.jpg   →  image/jpeg
 
 ### GET `/api/growth`
 
-활성 재배 주기가 없으면 404와 `{"error":"..."}`를 반환합니다. 분석 전에는 points가 빈 배열입니다. 아래는 분석 후 예시입니다.
+활성 재배 주기가 없으면 404와 `{"error":"..."}`를 반환합니다. 면적 자료가 없으면 `points`가 빈 배열입니다.
 
 ```json
 { "batch": { "id": 1, "name": "1주기", "start_t": 1799366400 },
   "points": [ { "date": "2027-01-12", "area_ratio": 18.4, "growth_rate": 3.1 } ] }
 ```
 
-`area_ratio`: 관심 영역 대비 버섯 면적(%), `growth_rate`: 전날 대비 면적 증가(%p/일). 측정이 없는 날은 `null`.
+- `area_ratio`: 재배 칸 대비 버섯 면적(%). 하루 사진 6장 이상의 중앙값을 최근 3일 평균한 값입니다.
+- `growth_rate`: `area_ratio`의 전날 대비 증가(%p/일).
+- 입상일부터 마지막 측정일까지 날짜를 모두 넣고, 측정이 없는 날은 `null`입니다.
 
 ### GET `/api/forecast`
 
 ```json
 { "available": true, "stage": "생육단계",
-  "harvest_from": "2027-01-19", "harvest_to": "2027-01-21", "days_left": 3,
+  "harvest_from": "2027-01-16", "harvest_to": "2027-01-18", "days_left": 3,
   "basis": { "avg_temperature": 18.9, "avg_humidity": 89.2, "avg_co2": 1120, "out_of_range_minutes": 45 },
-  "updated_t": 1799648400 }
+  "updated_t": 1799820000 }
 ```
 
-데이터가 부족하면 `{ "available": false, "reason": "생육 데이터 수집 중" }`.
+예상할 수 없으면 HTTP 200으로 `{ "available": false, "reason": "..." }`를 반환합니다.
+
+| `reason` | 뜻 |
+|---|---|
+| `진행 중인 재배가 없어요` | 등록된 주기가 없거나 이미 수확함 |
+| `생육 데이터 수집 중` | 면적을 잰 날이 4일보다 적거나 버섯이 커지지 않음 |
+| `센서 자료가 부족해요` | 온도, 습도, CO₂ 중 기록이 하나도 없는 항목이 있음 |
+
+- `days_left`: 오늘부터 `harvest_from`까지 남은 날. 예상일이 지나면 두 날짜를 오늘로 표시하고 0입니다.
+- `basis`: 입상 후 평균과, 단계별 목표 범위를 하나라도 벗어난 시간(분). 기록이 없던 시간은 세지 않습니다.
+- DB 읽기 오류는 503입니다. 계산 방법: [면적과 예상 수확일](../week1/면적_수확예측.md)
 
 ### GET `/api/alerts?limit=50`
 

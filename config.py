@@ -24,6 +24,13 @@ FAN_HYSTERESIS_PPM = 150
 FAN_MIN_INTERVAL_SECONDS = 60
 FAN_FAILURE_INTERVAL_SECONDS = 60
 
+# 재배 칸 안 버섯 영역 (x, y, width, height), 사진 크기 대비 비율
+AREA_ROI = None
+AREA_HSV_LOW = (0, 0, 150)
+AREA_HSV_HIGH = (179, 100, 255)
+HARVEST_DAY = 13  # 멘토 미확인
+HARVEST_MARGIN_DAYS = 2  # 멘토 미확인
+
 MUSHROOM_PROFILES = {
    "느타리":{
       "발생":{
